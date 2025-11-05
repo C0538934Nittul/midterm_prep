@@ -1,0 +1,746 @@
+asyncio echo server shape
+
+	server = await start_server(handler, host, port)
+	async def handler(reader, writer):
+    		data = await reader.readline()
+    		writer.write(data); await writer.drain()
+    		writer.close(); await writer.wait_closed()
+
+
+Mock 1
+
+Q1 (TCP sockets): Why can recv(1024) return fewer than 1024 bytes on TCP, and how do you safely read exactly N bytes?
+A1: TCP is a byte stream; boundaries aren’t preserved. Kernel may deliver whatever is available. Read in a loop until you accumulate N (e.g., keep calling recv(n - len(buf))). 
+
+Q2 (pack/unpack): Pack msg_type (u8), req_id (u16), amount (u32) into network order; show code.
+A2: payload = struct.pack('!BHI', msg_type, req_id, amount); !=network order; B=u8; H=u16; I=u32. 
+
+Q3 (combine bits): Put row(0–15) and col(0–15) into one byte; then extract.
+A3: byte = (row << 4) | col; row = (byte >> 4) & 0x0F; col = byte & 0x0F. 
+
+Q4 (access bit): Test if bit 7 is set in h. Clear bit 3.
+A4: Test: (h & (1<<7)) != 0; Clear: h = h & ~(1<<3). 
+
+Q5 (encryption concept): Why do we always send bytes (not Python str) across the wire even for encrypted traffic?
+A5: Network transports bytes; we must encode str → bytes before encrypting/packing; decoding happens on receipt. 
+
+Q6 (Debug threaded TCP server): Buggy snippet:
+------------------------------------------------------------------------------------------------------------------------------
+sock.listen(1)
+while True:
+    sc, _ = sock.accept()
+    data = sc.recv(1024)
+    sc.sendall(data)
+    sc.close()
+
+
+Symptoms: server sometimes hangs/echoes partial payload when client sends 4096 bytes.
+A6 (Fix): Use SO_REUSEADDR; read in loop until EOF or protocol delimiter; consider per-client thread if concurrency needed.
+-------------------------------------------------------------------------------------------------------------------------------------
+sock.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)   # :contentReference[oaicite:29]{index=29}
+def handle(sc):
+    buf = b''
+    while True:
+        chunk = sc.recv(1024)
+        if not chunk: break
+        buf += chunk
+    sc.sendall(buf)
+    sc.close()
+
+
+Also raise listen(n) if many clients. 
+
+
+
+Q7 (asyncio coding): Write an asyncio line-echo server on 127.0.0.1:34567 that echoes each line uppercased.
+A7 (Solution):
+
+import asyncio
+async def handle(r, w):
+    while True:
+        line = await r.readline()
+        if not line: break
+        w.write(line.upper())
+        await w.drain()
+    w.close()
+    await w.wait_closed()
+async def main():
+    server = await asyncio.start_server(handle, '127.0.0.1', 34567)
+    await server.serve_forever()
+asyncio.run(main())
+
+
+(Uses start_server, writer.drain, wait_closed.)
+
+
+Mock 2
+Q1: Draw the 3-way handshake and label seq/ack. If server SYN/ACK has seq=15000 and client ACKs with no data, what ack must client send?
+A1: Client sends ack=15001 (acknowledge SYN which consumes one seq number). 
+
+Q2: Pack this header: magic 0xC0 (u8), flags (u8), length (u16). Big-endian.
+A2: struct.pack('!BBH', 0xC0, flags, length); unpack with struct.unpack('!BBH', data). 
+
+Q3: Set bits 1 and 4 in x without touching others.
+A3: x |= (1<<1) | (1<<4). 
+
+Q4: Explain why you should not pack numbers as strings (e.g., "255") for network protocols.
+A4: Wastes bytes (e.g., u8 255 fits in 1 byte, string "255" uses 3). 
+
+Q5: In TCP data transfer, if sender sends 1000 bytes starting at seq=8001, what ack does receiver send after receiving all?
+A5: ack=9001 (next expected byte). 
+
+Q6 (Debug): Server uses recv(1) in a loop to read until newline; performance is awful. Quick improvement?
+A6: Use larger buffered reads or a helper like readuntil(b'\n') in asyncio; or accumulate using recv(BUF) + search for \n. 
+
+Q7 (asyncio): Async client that sends two numbers (0–15) as one byte to server 127.0.0.1:34567; validate args.
+A7 (Solution):
+
+import asyncio, struct, sys
+async def main(r, c):
+    if not (0<=r<=15 and 0<=c<=15): raise SystemExit("range 0..15")
+    b = struct.pack('B', (r<<4)|c)
+    reader, writer = await asyncio.open_connection('127.0.0.1', 34567)
+    writer.write(b+b'\n'); await writer.drain()
+    writer.close(); await writer.wait_closed()
+asyncio.run(main(int(sys.argv[1]), int(sys.argv[2])))
+
+
+Mock 3
+
+Q1: What does writer.drain() guarantee?
+A1: Flow control: waits until it’s safe to write again (buffer flushed / not overrun). 
+
+Q2: You see Address already in use starting your TCP server. What is happening and how to fix in dev?
+A2: Socket in TIME_WAIT; use SO_REUSEADDR before bind. 
+
+Q3: Create a mask that keeps lower 6 bits of x and clears the rest.
+A3: x &= 0b0011_1111 (or x &= (1<<6)-1). 
+
+Q4: Pack u64 total (network order) and explain why we don’t send as text "18446...".
+A4: struct.pack('!Q', total). Text wastes bytes and parsing time. 
+
+Q5: Sketch TCP half-close.
+A5: One side sends FIN and enters half-closed; peer can still send data; final FIN from peer, then last ACK. 
+
+Q6 (Debug): Threaded server: sometimes prints empty data = sc.recv(1024) then dies on data.decode().
+A6: Handle b'' = connection closed; check before decode; keep per-client loop. 
+
+Q7 (asyncio): Async server that reads exactly 2 bytes, interprets >H, and replies with its square (u32).
+A7:
+
+import asyncio, struct
+async def handle(r, w):
+    try:
+        data = await r.readexactly(2)
+        (n,) = struct.unpack('!H', data)
+        w.write(struct.pack('!I', n*n)); await w.drain()
+    except asyncio.IncompleteReadError:
+        pass
+    w.close(); await w.wait_closed()
+async def main():
+    s = await asyncio.start_server(handle, '127.0.0.1', 34567)
+    await s.serve_forever()
+asyncio.run(main())
+
+Mock 4
+
+Q1: UDP vs TCP in one line relevant to your game protocol.
+A1: UDP: message-oriented but loss/duplication possible; TCP: reliable stream, but you must frame messages yourself. 
+
+4 Sockets and Data Encoding
+
+Q2: Endianness mismatch bug: client uses <I, server uses !I. What’s the symptom?
+A2: Numbers appear scrambled; fix by using a consistent byte order (prefer !). 
+
+Q3: Extract the top 3 bits of x (u8).
+A3: (x >> 5) & 0b111. 
+
+Q4: During handshake, if client started with seq=10001 and sent 1000 bytes, what’s next seq?
+A4: Next segment starts at 11001. 
+
+Q5 (Debug): Threaded server accepts but never serves >1 client concurrently.
+Cause: handles each client serially in the accept loop.
+Fix: spawn a thread per client; guard shared state with a lock if used.
+----------------------------------------------------------------------
+import socket, threading
+from socket import SOL_SOCKET, SO_REUSEADDR
+HOST, PORT = '', 12345
+def handle(sc):
+    try:
+        while True:
+            data = sc.recv(1024)
+            if not data: break
+            sc.sendall(data)
+    finally:
+        sc.close()
+
+with socket.socket() as s:
+    s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+    s.bind((HOST, PORT)); s.listen(128)
+    while True:
+        sc, _ = s.accept()
+        threading.Thread(target=handle, args=(sc,), daemon=True).start()
+
+Q6 (asyncio): Async client starts 100 tasks sending lines interleaved over reused connections. What API objects do you reuse?
+FAULTY (opens a new TCP connection per message, no drain, slow):
+import asyncio
+async def send_line(i):
+    r, w = await asyncio.open_connection('127.0.0.1', 9000)
+    w.write(f'line {i}\n'.encode())
+    w.close(); await w.wait_closed()
+
+async def main():
+    await asyncio.gather(*(send_line(i) for i in range(100)))
+
+asyncio.run(main())
+----------------------------------------------------------------------------
+CoRRECT (one connection; reuse reader/writer; drain; optional lock):
+import asyncio
+async def main():
+    reader, writer = await asyncio.open_connection('127.0.0.1', 9000)
+    lock = asyncio.Lock()
+    async def task(i):
+        async with lock:
+            writer.write(f'line {i}\n'.encode())
+            await writer.drain()
+    await asyncio.gather(*(task(i) for i in range(100)))
+    writer.close(); await writer.wait_closed()
+
+asyncio.run(main()) 
+Mock 5
+Q1: Why do SYN and SYN/ACK consume sequence numbers?
+A1: They don’t carry data but do consume one seq number in TCP bookkeeping; ACK without data doesn’t. 
+
+Q2: struct.pack('!hH', -1, 65535) — valid? what size?
+A2: Yes: signed short then unsigned short, total 4 bytes. (Format table.) 
+
+Q3: Clear the lower 4 bits of x and keep the rest.
+A3: x &= 0xF0 (or x &= ~0x0F). 
+
+Q4: Why is newline-delimited framing (readline) popular for toy protocols in asyncio?
+A4: Simpler than fixed-length framing; readline consumes until \n and returns a full line. 
+
+Q5 (Debug): Client sends 4096 bytes once; server replies nothing. tcpdump shows client data ACKed, no server data.
+A5: Server forgot to writer.write(...)/sendall or forgot await writer.drain() in asyncio. Add write+drain. 
+
+Q6 (asyncio): Write an asyncio file proxy: read a local file and stream it to a connected client line-by-line on connect.
+A6 (outline):
+
+async def handle(r, w):
+    with open('notes.txt','rb') as f:
+        for line in f:
+            w.write(line); await w.drain()
+    w.close(); await w.wait_closed()
+
+Mock 6
+
+Q1: Why can SO_REUSEADDR be “safe” for dev but dangerous in some prod scenarios?
+A1: It short-circuits TIME_WAIT semantics; in prod you must ensure you’re not hijacking an in-flight connection; use carefully. 
+
+Q2: Encode a directory entry (type:2 bits, perms:4 bits, hidden:1 bit, reserved:1 bit) into one byte.
+A2: byte = ((type & 0b11) << 6) | ((perms & 0b1111) << 2) | ((hidden & 1) << 1) | (reserved & 1). 
+
+Q3: Pack two signed 16-bit temperatures and one u32 timestamp, big-endian.
+A3: struct.pack('!hhI', t1, t2, ts). 
+
+Q4: In TCP error control, what happens on 3 duplicate ACKs?
+A4: Fast retransmission of presumed lost segment. 
+
+Q5 (Debug): Client sends 4096 bytes once; server replies nothing. tcpdump shows client data ACKed, no server data.
+Cause: server forgot to write/sendall or forgot await writer.drain() (asyncio).
+Fix: write the reply and drain(); handle read loop correctly.
+import asyncio
+async def handle(r, w):
+    try:
+        while data := await r.read(4096):
+            w.write(data)
+            await w.drain()
+    finally:
+        w.close(); await w.wait_closed()
+
+async def main():
+    s = await asyncio.start_server(handle, '127.0.0.1', 9000)
+    await s.serve_forever()
+asyncio.run(main())
+
+Q6 (asyncio): Write an asyncio file proxy: read a local file and stream it to a connected client line-by-line on connect.
+FAULTY (no drain, no close, text mode may break binary):
+import asyncio
+async def handle(r, w):
+    with open('notes.txt','r') as f:
+        for line in f:
+            w.write(line.encode())
+    # no drain, no close
+async def main():
+    s = await asyncio.start_server(handle, '127.0.0.1', 9000)
+    await s.serve_forever()
+asyncio.run(main())
+-----------------------------------------------------------------------------------
+CORRECT (binary-safe, drains, clean close):
+import asyncio
+async def handle(reader, writer):
+    try:
+        with open('notes.txt', 'rb') as f:
+            for chunk in iter(lambda: f.read(4096), b''):
+                writer.write(chunk)
+                await writer.drain()
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+async def main():
+    server = await asyncio.start_server(handle, '127.0.0.1', 9000)
+    await server.serve_forever()
+
+asyncio.run(main())
+Mock 7
+Q1: Explain PSH flag at a high level.
+A1: Hint that buffered data should be pushed to the app promptly. 
+
+Q2: Show code to unpack >HBQ and print hex values.
+A2: t, code, big = struct.unpack('!HBQ', data); print(hex(t), hex(code), hex(big)). 
+
+Q3: How to compute number of bits needed to encode n choices?
+A3: ceil(log2(n)); (slide shows example with directions & player id). 
+
+Q4: Describe TCP half-close vs full close.
+A4: Half-close: one direction closed (FIN) while the other still sends; full close after both sides FIN/ACK. 
+
+Q5 (Debug): asyncio client opens a new connection every message; perf is bad. Improve.
+Fix: open one connection; reuse (reader, writer); use create_task or serialize with a lock; drain each write.
+import asyncio
+async def main():
+    reader, writer = await asyncio.open_connection('127.0.0.1', 9000)
+
+    async def send(i):
+        writer.write(f'msg {i}\n'.encode())
+        await writer.drain()
+
+    await asyncio.gather(*(send(i) for i in range(1000)))
+    writer.close(); await writer.wait_closed()
+asyncio.run(main())
+
+Q6 (asyncio): Server that accepts name length (!H), then name bytes, then echoes Hello, <name>\n.
+FAULTY (uses read(2), not guaranteed; no drain; crash on partial):
+import asyncio, struct
+async def handle(r, w):
+    ln = await r.read(2)                  # may return <2
+    (n,) = struct.unpack('!H', ln)
+    name = await r.read(n)                # may return <n
+    w.write(b"Hello, " + name + b"\n")    # no drain
+    w.close()
+
+async def main():
+    s = await asyncio.start_server(handle, '127.0.0.1', 7777)
+    await s.serve_forever()
+asyncio.run(main())
+-------------------------------------------------------------------------------
+CORRECT (readexactly, drain, clean close):
+import asyncio, struct
+async def handle(reader, writer):
+    try:
+        ln = await reader.readexactly(2)
+        (n,) = struct.unpack('!H', ln)
+        name = await reader.readexactly(n)
+        writer.write(b"Hello, " + name + b"\n")
+        await writer.drain()
+    except asyncio.IncompleteReadError:
+        pass
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+async def main():
+    server = await asyncio.start_server(handle, '127.0.0.1', 7777)
+    await server.serve_forever()
+
+asyncio.run(main())
+Mock 8
+Q1: You capture on loopback and see client data ACKed but no server reply; where to look next?
+A1: It’s likely server-side logic; verify write + drain (asyncio) or sendall (sockets). Use trace/tcpdump/lsof triage. 
+
+Q2: Pack three bytes into a u32 with 0xAA as top tag byte.
+A2: val = (0xAA<<24) | (b1<<16) | (b2<<8) | b3.
+
+Q3: Given x=0b1010_0110, toggle bits 1 and 5.
+A3: x ^= (1<<1) | (1<<5).
+
+Q4: Why readline() may be preferable to repeated recv(1)?
+A4: Far fewer syscalls/context switches; higher throughput; built-in buffering. 
+
+Q5 (Debug): You capture on loopback and see client data ACKed but no server reply; where to look next?
+Fix: verify server actually does sendall()/writer.write() and await writer.drain(); confirm protocol framing/read loop; add prints; confirm server port/host match; use trace/tcpdump to isolate side.
+
+import asyncio
+async def handle(r,w):
+    try:
+        while data := await r.read(4096):
+            w.write(data); await w.drain()
+    finally:
+        w.close(); await w.wait_closed()
+Q6 (asyncio): Client sends (row, col) as a single byte, then waits for a 2-byte !H response and prints score bits [13:7].
+FAULTY (no range check, read(2) partial, no drain):
+import asyncio, struct, sys
+async def main():
+    r, c = map(int, sys.argv[1:3])
+    b = struct.pack('B', (r<<4)|c)
+    rd, wr = await asyncio.open_connection('127.0.0.1', 12345)
+    wr.write(b)
+    resp = await rd.read(2)              # may be <2
+    (t,) = struct.unpack('!H', resp)     # could crash
+    print((t>>7)&0x7F)
+    wr.close()
+asyncio.run(main())
+-----------------------------------------------------------------------------
+CORRECT (validate, drain, readexactly, clean close):
+import asyncio, struct, sys
+async def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: client.py ROW COL")
+    r, c = map(int, sys.argv[1:3])
+    if not (0<=r<=15 and 0<=c<=15):
+        raise SystemExit("coords must be 0..15")
+
+    move = struct.pack('!B', (r<<4) | c)
+    reader, writer = await asyncio.open_connection('127.0.0.1', 12345)
+    writer.write(move); await writer.drain()
+    resp = await reader.readexactly(2)
+    (t,) = struct.unpack('!H', resp)
+    score = (t >> 7) & 0x7F
+    print(score)
+    writer.close(); await writer.wait_closed()
+
+asyncio.run(main())
+Debug playbook (use this flow under pressure)
+
+Observe quickly: run with python3 -m trace -t ... and tcpdump -i lo -X port <p>; is there traffic? which side? 
+
+Sockets checklist: wrong port? wrong host? TIME_WAIT? (lsof -i -P). 
+
+Protocol mismatch: lengths/endianness (! vs </>), newline vs fixed-size, forgot drain() in asyncio. 
+
+TCP math: seq/ack sanity if you’re analyzing pcaps; reason with diagrams. 
+
+Quick formulas & code snippets to memorize
+
+Exact read (TCP sockets):
+
+def read_exact(sc, n):
+    buf = b''
+    while len(buf) < n:
+        chunk = sc.recv(n-len(buf))
+        if not chunk: raise EOFError
+        buf += chunk
+    return buf
+
+
+(Why: stream semantics.) 
+Endianness: Prefer ! for network protocols. 
+Bit ops: set: x|=1<<n, clear: x&=~(1<<n), test: x&(1<<n). 
+asyncio server skeleton (remember drain and wait_closed):
+2) Pack/Unpack + Bits (you’ll use this constantly)
+
+Network byte order: ! in struct.pack/unpack → big-endian over the wire. Use codes: B=u8, H=u16, I=u32, Q=u64. 
+
+Why bytes? Network transports bytes; encode/decode strings. 
+
+Combine two 4-bit fields: (row << 4) | col. Extract: row = (byte >> 4) & 0x0F; col = byte & 0x0F. 
+
+Set/test/clear: x |= 1<<n, (x & (1<<n)) != 0, x &= ~(1<<n). 
+
+Numbers as bytes, not strings (saves bandwidth). 
+
+3) Canonical asyncio templates (drop-in)
+3.1 Echo server (newline-framed)
+import asyncio
+async def handle(reader, writer):
+    try:
+        while True:
+            line = await reader.readline()      # newline framing
+            if not line:
+                break
+            writer.write(line)
+            await writer.drain()                # flow control
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+async def main():
+    server = await asyncio.start_server(handle, '127.0.0.1', 12345)
+    await server.serve_forever()
+
+asyncio.run(main())
+----------------------------------------------------------------------
+This mirrors your slide’s shape (read, write, drain, close). 
+
+3.2 Fixed-length server (exactly N bytes)
+import asyncio, struct
+async def handle(reader, writer):
+    try:
+        data = await reader.readexactly(1)            # exactly 1 byte
+        (b,) = struct.unpack('!B', data)
+        writer.write(struct.pack('!H', b * 2))        # example reply
+        await writer.drain()
+    except asyncio.IncompleteReadError:
+        pass
+    finally:
+        writer.close()
+        await writer.wait_closed()
+-------------------------------------------------------------------------
+Use readexactly(n) for fixed-size messages. 
+
+3.3 Length-prefixed (robust general pattern)
+import asyncio, struct
+
+async def handle(reader, writer):
+    try:
+        (n,) = struct.unpack('!H', await reader.readexactly(2))
+        payload = await reader.readexactly(n)
+        # ... process payload ...
+        reply = b'OK'
+        writer.write(struct.pack('!H', len(reply)) + reply)
+        await writer.drain()
+    except asyncio.IncompleteReadError:
+        pass
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+This avoids partial reads and TCP message boundary issues.
+4) Short-answer “sound bites” (ready to dump on paper)
+-Why can recv(1024) return <1024? TCP is a stream; kernel returns whatever is available—loop until you have enough (or use readexactly). 
+-writer.drain() does what? Applies flow control; waits until buffer is flushed/safe to write/close. 
+-Endianness flag !? Network order (big-endian). Keeps both sides consistent. 
+-Pack u8,u16,u32? struct.pack('!BHI', b,h,i); unpack symmetric. 
+-Combine two nibbles? (hi<<4)|lo; extract (byte>>4)&0xF, byte&0xF. 
+-Set/test/clear bit n? |=1<<n, &(1<<n), &=~(1<<n)
+5) Solutions to the slides’ exercises (the ones we can see)
+5.1 asyncio exercise (pack two coords in a byte, send to :34567) — Slide p.22
+# client_coords.py
+import asyncio, sys, struct
+async def main():
+    if len(sys.argv) != 3 or not sys.argv[1].isdigit() or not sys.argv[2].isdigit():
+        print('Expected 2 coordinates in range [0, 15]'); raise SystemExit(1)
+    x, y = int(sys.argv[1]), int(sys.argv[2])
+    if not (0 <= x <= 15 and 0 <= y <= 15):
+        print('Expected 2 coordinates in range [0, 15]'); raise SystemExit(2)
+    b = struct.pack('!B', (x<<4) | y)
+    reader, writer = await asyncio.open_connection('127.0.0.1', 34567)
+    writer.write(b); await writer.drain()
+    writer.close(); await writer.wait_closed()
+
+asyncio.run(main())
+------------------------------------------------------------------------------------
+Test with nc -l 127.0.0.1 34567 | xxd -p, python3 client_coords.py 10 14 → prints ae. 
+---------------------------------------------------------------------------
+5.2 Sockets “running total” (read u16, return u64 sum) — Sockets p.32
+# total_server.py
+import socket, struct
+HOST, PORT = '', 12345
+total = 0
+
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((HOST, PORT)); s.listen(5)
+    while True:
+        sc, _ = s.accept()
+        with sc:
+            data = sc.recv(2)
+            if not data: continue
+            (v,) = struct.unpack('!H', data)
+            total = (total + v) & 0xFFFFFFFFFFFFFFFF
+            sc.sendall(struct.pack('!Q', total))
+---------------------------------------------------------------------
+(Uses !H and !Q as required.) 
+----------------------------------------------------------------------
+5.3 Bit-mask drills — Sockets p.39–41, 42–43, 48
+
+Test bit 2 of h: (h & (1<<2)) != 0 ; test bit 7: (h & (1<<7)) != 0. 
+Set bit 2: h |= (1<<2) ; set bits 2 and 3: h |= (1<<2) | (1<<3). 
+Clear bit 1: h &= ~(1<<1) ; clear bits 7,6: h &= ~((1<<7)|(1<<6)). 
+Read one byte, detect top 4 bits all 1: b = sc.recv(1)[0]; if (b & 0xF0) == 0xF0: print("first 4 bits are 1"). (From the exercise wording.) 
+Count bits (shift): repeatedly num&1 then num>>=1 until zero. (Based on the number-to-binary slides.)
+
+6) Your “in-class” sample — cleaned up, fully working asyncio pair
+6.1 Client: pack two coords (0..15) and send
+# op_client.py
+import asyncio, sys, struct
+async def send(x, y):
+    if not (0 <= x <= 15 and 0 <= y <= 15):
+        raise SystemExit("coords must be 0..15")
+    b = struct.pack('!B', (x<<4) | y)
+    r, w = await asyncio.open_connection('127.0.0.1', 34567)
+    w.write(b)                                         # one-byte request
+    await w.drain()
+    # expect 2-byte response (u16)
+    try:
+        data = await r.readexactly(2)
+        (val,) = struct.unpack('!H', data)
+        print(val)
+    except asyncio.IncompleteReadError:
+        print("no reply")
+    w.close(); await w.wait_closed()
+
+if __name__ == "__main__":
+    if len(sys.argv)!=3 or not sys.argv[1].isdigit() or not sys.argv[2].isdigit():
+        print("Expected 2 coordinates in range [0, 15]"); raise SystemExit(1)
+    asyncio.run(send(int(sys.argv[1]), int(sys.argv[2])))
+
+-----------------------------------------------
+Uses the exact framing your slides teach (fixed sizes, readexactly). 
+---------------------------------------------------
+6.2 Server: decode op+nums from a single byte and reply !H
+# op_server.py
+import asyncio, struct
+
+BYTE = 1
+HOST, PORT = '127.0.0.1', 12345
+OP_POS = 6          # top 2 bits
+NUM1_POS = 3        # middle 3 bits
+NUM_MASK = 0b111    # 3-bit fields
+
+ADD, SUB, MUL, DIV = 0b00, 0b01, 0b10, 0b11
+
+async def process(reader, writer):
+    try:
+        while True:
+            data = await reader.readexactly(BYTE)     # fixed 1 byte
+            (number,) = struct.unpack('!B', data)
+            op   = (number >> OP_POS) & 0b11
+            num1 = (number >> NUM1_POS) & NUM_MASK
+            num2 = number & NUM_MASK
+
+            if   op == ADD: result = num1 + num2
+            elif op == SUB: result = num1 - num2
+            elif op == MUL: result = num1 * num2
+            else:           result = (num1 // num2) if num2 != 0 else 0
+
+            writer.write(struct.pack('!H', result & 0xFFFF))
+            await writer.drain()
+    except asyncio.IncompleteReadError:
+        pass
+    finally:
+        writer.close(); await writer.wait_closed()
+
+async def main():
+    server = await asyncio.start_server(process, HOST, PORT)
+    await server.serve_forever()
+
+asyncio.run(main())
+
+GENERAL ASYNCIO
+import asyncio
+
+async def handle(reader, writer):
+    while True:
+        data = await reader.readline()
+        if not data:
+            break
+        writer.write(data)
+        await writer.drain()
+    writer.close()
+    await writer.wait_closed()
+
+async def main():
+    server = await asyncio.start_server(handle, '127.0.0.1', 12345)
+    await server.serve_forever()
+
+asyncio.run(main())
+Remember: await writer.drain() = flow control.
+🧩 Fixed-Length Server (readexactly)
+python
+Copy code
+import asyncio, struct
+
+async def handle(reader, writer):
+    try:
+        data = await reader.readexactly(1)
+        (b,) = struct.unpack('!B', data)
+        writer.write(struct.pack('!H', b * 2))
+        await writer.drain()
+    except asyncio.IncompleteReadError:
+        pass
+    writer.close(); await writer.wait_closed()
+📨 Length-Prefixed (general safe framing)
+python
+Copy code
+import asyncio, struct
+
+async def handle(reader, writer):
+    (n,) = struct.unpack('!H', await reader.readexactly(2))
+    payload = await reader.readexactly(n)
+    reply = b'OK'
+    writer.write(struct.pack('!H', len(reply)) + reply)
+    await writer.drain()
+    writer.close(); await writer.wait_closed()
+🧠 Async Client Template
+python
+Copy code
+import asyncio, struct, sys
+
+async def main():
+    msg = sys.argv[1].encode()
+    reader, writer = await asyncio.open_connection('127.0.0.1', 12345)
+    writer.write(struct.pack('!H', len(msg)) + msg)
+    await writer.drain()
+    data = await reader.readexactly(2)
+    print(struct.unpack('!H', data))
+    writer.close(); await writer.wait_closed()
+
+asyncio.run(main())
+TLS
+Q1: Why do we use encryption in network programming?
+A1: To protect confidentiality and integrity — prevent eavesdropping or tampering of data sent over the network
+
+Q2: What’s the key difference between symmetric and asymmetric encryption?
+A2: Symmetric uses the same key for encryption/decryption; asymmetric uses public/private key pairs
+
+Q3: What does Fernet provide on top of raw AES?
+A3: Authenticated encryption — automatic IV, HMAC, and base64 packaging for safe use in Python
+
+Q4: In the cryptography.fernet example, what happens if the same message is encrypted twice?
+A4: Ciphertext differs each time — a random salt (IV) is generated internally
+
+Q5: What file format combines both private and public keys for TLS?
+A5: A .pem file — it contains both the certificate and private key
+
+Q6: How is a self-signed certificate created?
+A6: Using openssl req -x509 -newkey rsa:4096 -config server.cnf -out server.crt -keyout server.key
+
+Q7: What does the TLS handshake establish before data transfer?
+A7: TLS version, cipher suite, server authentication, and shared session keys
+
+Q8: Why might the DNS request still reveal your destination even when using HTTPS?
+A8: DNS queries and IP addresses remain visible; only HTTP payload is encrypted
+
+Q9: Name the five classic TLS handshake messages in order.
+A9: ClientHello → ServerHello → Certificate → ClientKeyExchange → ChangeCipherSpec/Finished
+
+Q10: What is 0-RTT in TLS 1.3?
+A10: Zero-Round-Trip resumption — allows encrypted data with first handshake, but risks replay attacks
+
+Q11: Why shouldn’t you write your own crypto algorithms?
+A11: Because only vetted, expert-reviewed libraries are secure; DIY crypto is unsafe
+
+Q12: What’s the purpose of tunneling with ssh -L or stunnel?
+A12: To secure plain TCP traffic without changing application code
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
