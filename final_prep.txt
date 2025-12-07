@@ -1,0 +1,1534 @@
+content = """
+EXAM CHEAT SHEET – Bits, Sockets, Threads, asyncio, TLS, iOS, Django
+
+====================================================
+0. NUMBERS, BITS, BITMASKS, SHIFTING
+====================================================
+
+0.1 Representations & conversions
+---------------------------------
+
+Binary → Decimal:
+- Example: 1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13.
+
+Decimal → Binary (manual with shifting):
+- Pseudocode:
+    num = int(input())
+    bit_string = ''
+    while num > 0:
+        if num & 1 > 0:   # test lowest bit
+            bit_string = '1' + bit_string
+        else:
+            bit_string = '0' + bit_string
+        num = num >> 1    # shift right
+    print(bit_string)
+
+Built-ins:
+- bin(n)        # '0b1010'
+- int('1010',2) # 10
+- hex(n)        # '0xa'
+- int('ff',16)  # 255
+
+Binary, decimal, hex:
+- 4 bits (nibble) = 1 hex digit.
+- 8 bits (byte)   = 2 hex digits.
+- Example: 0xAE = 1010 1110₂.
+
+
+0.2 Bitwise operators (&, |, ^, ~, <<, >>)
+------------------------------------------
+
+- & (AND) – only 1 if both bits 1.
+- | (OR)  – 1 if any bit 1.
+- ^ (XOR) – 1 if exactly one 1.
+- ~x      – bitwise NOT (two’s complement in Python → result is -(x+1)).
+
+Shifts:
+- x << k: bits left by k (multiply by 2^k).
+- x >> k: bits right by k (floor divide by 2^k).
+
+
+0.3 Two’s complement refresher
+------------------------------
+
+To represent negative decimal −N in b bits:
+1. Convert |N| to binary with b bits.
+2. Flip bits.
+3. Add 1.
+
+To interpret a bitstring with leading 1 as signed:
+1. Flip bits.
+2. Add 1.
+3. Interpret as positive; then put minus sign.
+
+Example: 11110110₂
+- Flip → 00001001₂
+- +1   → 00001010₂ = 10 → number is −10.
+
+
+0.4 Testing / setting / clearing bits (bit mask)
+------------------------------------------------
+
+Let n = bit index from right, starting at 0.
+
+- Mask for bit n: (1 << n)  (same as 2**n).
+
+Test bit n set?
+    def is_set(x, n):
+        return (x & (1 << n)) != 0
+
+Set bit n:
+- x | (1 << n)
+
+Clear bit n:
+- x & ~(1 << n)
+
+Multiple bits:
+- Set bits 2 and 3: x | ((1 << 2) | (1 << 3))
+- Clear bits 6 and 7: x & ~((1 << 6) | (1 << 7))
+
+
+0.5 “Count bits” style questions
+--------------------------------
+
+(A) First two bits of a number
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+“First two bits” = two most significant bits of the natural binary representation.
+
+    def first_two_bits(n: int) -> str:
+        if n < 0:
+            raise ValueError("Expected non-negative")
+        num = n
+        while num >= 4:      # while more than 2 bits
+            num >>= 1
+        # num is now in [0,3]; format as 2-bit string
+        return f'{num:02b}'
+
+
+(B) Count non-zero bits (population count)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    def count_ones(n: int) -> int:
+        if n < 0:
+            raise ValueError("Expected non-negative")
+        count = 0
+        num = n
+        while num:
+            # Brian Kernighan’s trick: clears lowest 1 each time
+            num &= num - 1
+            count += 1
+        return count
+
+
+(C) How often pattern "10" appears in number’s bits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Bit-iteration approach (LSB → MSB, “10” when read MSB → LSB):
+
+    def count_pattern_10(n: int) -> int:
+        if n < 0:
+            raise ValueError("Expected non-negative")
+        count = 0
+        prev = n & 1          # lowest bit
+        n >>= 1
+        while n:
+            cur = n & 1
+            if cur == 1 and prev == 0:  # bits "...10" when read MSB→LSB
+                count += 1
+            prev = cur
+            n >>= 1
+        return count
+
+String approach (easier to reason about):
+
+    def count_pattern_10_str(n: int) -> int:
+        b = f'{n:b}'
+        return sum(1 for i in range(len(b)-1) if b[i:i+2] == '10')
+
+
+(D) From a list, return number with most 1s
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    def most_ones(nums: list[int]) -> int:
+        if not nums:
+            raise ValueError("Empty list")
+        def ones(x: int) -> int:
+            c = 0
+            n = x
+            while n:
+                n &= n - 1
+                c += 1
+            return c
+        return max(nums, key=ones)   # ties → first max
+
+
+(E) Fib-index bits: bits 1,2,3,5,8,13,...,n set
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Set all bit positions that are Fibonacci numbers ≤ n.
+
+    def fib_bits(n: int) -> int:
+        if n < 1:
+            return 0
+        result = 0
+        a, b = 1, 2   # Fibonacci starting 1,2,3,5,...
+        while a <= n:
+            result |= 1 << a
+            a, b = b, a + b
+        return result
+
+
+====================================================
+1. REDUCE + TUPLE PRACTICE
+====================================================
+
+1.1 add_every(n, lst)
+---------------------
+
+Goal: sum every nth element of lst (assume n < len(lst)), using reduce and no loops.
+
+    from functools import reduce
+
+    def add_every(n: int, lst: list[int]) -> int:
+        """
+        Sum every n-th element of lst, starting at index n-1.
+        """
+        _, total = reduce(
+            lambda acc, val: (
+                acc[0] + 1,
+                acc[1] + (val if (acc[0] + 1) % n == 0 else 0)
+            ),
+            lst,
+            (0, 0)
+        )
+        return total
+
+
+1.2 multiple_centre(n, lst)
+---------------------------
+
+Goal: product of all integers that are within n positions of the midpoint of the list.
+
+Midpoint index (0-based) for length L: mid = (L-1)//2. Include indices i where abs(i - mid) <= n.
+
+    from functools import reduce
+
+    def multiple_centre(n: int, lst: list[int]) -> int:
+        L = len(lst)
+        mid = (L - 1) // 2
+
+        _, prod = reduce(
+            lambda acc, val: (
+                acc[0] + 1,
+                acc[1] * (val if abs(acc[0] - mid) <= n else 1)
+            ),
+            lst,
+            (0, 1)
+        )
+        # If nothing qualified, prod remains 1 (neutral element of multiplication)
+        return prod
+
+
+====================================================
+2. SOCKETS & DATA ENCODING (UDP/TCP, struct)
+====================================================
+
+2.1 Core definitions
+--------------------
+
+- Socket = OS structure representing a communication endpoint (IP + port).
+- Ports: 1–65535, with ports < 1024 typically reserved (privileged).
+- To receive messages for a port, a process must bind to it.
+- Socket types:
+  - SOCK_DGRAM (UDP): connectionless, message-oriented; packets may be lost/duplicated.
+  - SOCK_STREAM (TCP): connection-oriented, reliable byte stream.
+
+Common constants:
+- AF_INET – IPv4
+- SOCK_DGRAM – UDP
+- SOCK_STREAM – TCP
+
+
+2.2 Minimal UDP server and client
+---------------------------------
+
+Server:
+
+    from socket import socket, AF_INET, SOCK_DGRAM
+    BUF_SIZE = 1024
+    HOST = ''          # '' or specific IP; 127.0.0.1 = local only
+    PORT = 65432
+
+    with socket(AF_INET, SOCK_DGRAM) as sock:
+        sock.bind((HOST, PORT))
+        data, (src_ip, src_port) = sock.recvfrom(BUF_SIZE)
+        text = data.decode('utf-8')
+        print(src_ip, src_port, text)
+
+Client:
+
+    from socket import socket, AF_INET, SOCK_DGRAM
+    from sys import argv
+
+    HOST = '127.0.0.1'
+    PORT = 65432
+
+    with socket(AF_INET, SOCK_DGRAM) as sock:
+        data = argv[1].encode('utf-8')
+        sock.sendto(data, (HOST, PORT))
+
+
+2.3 Minimal TCP server & client (echo)
+--------------------------------------
+
+Server:
+
+    from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR
+    BUF_SIZE = 1024
+    HOST = ''
+    PORT = 65432
+
+    with socket(AF_INET, SOCK_STREAM) as sock:
+        sock.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+        sock.bind((HOST, PORT))
+        sock.listen(1)      # backlog
+        print('Server:', sock.getsockname())
+        while True:
+            sc, _ = sock.accept()
+            with sc:
+                print('Client:', sc.getpeername())
+                data = sc.recv(BUF_SIZE)
+                sc.sendall(data)
+
+Client:
+
+    from socket import socket, AF_INET, SOCK_STREAM
+    from sys import argv
+
+    HOST = '127.0.0.1'
+    PORT = 65432
+
+    with socket(AF_INET, SOCK_STREAM) as sock:
+        sock.connect((HOST, PORT))
+        data = argv[1].encode('utf-8')
+        sock.sendall(data)
+        reply = sock.recv(1024)
+        print('Reply:', reply.decode('utf-8'))
+
+
+2.4 recv vs recvfrom and message boundaries
+-------------------------------------------
+
+- UDP: recvfrom(BUF) → returns (data, addr)
+- TCP: recv(BUF) → returns data only; peer known from accept()
+- BUF is max bytes; actual length may be smaller.
+- For fixed-size messages (e.g., 2 bytes), you may need a loop to accumulate.
+
+Example: reading until newline:
+
+    def get_line(sock) -> bytes:
+        buffer = b''
+        while True:
+            data = sock.recv(1)
+            if data in (b'', b'\n'):
+                return buffer
+            buffer += data
+
+
+2.5 Data encoding: strings, struct, endianness
+----------------------------------------------
+
+Strings:
+- Always encode to bytes before sending:
+  - 'Hello'.encode('utf-8')
+- Decode after receiving:
+  - data.decode('utf-8')
+
+Numbers via struct:
+- import struct
+- Format string:
+  - First char = endianness
+      '!' = network byte order (big-endian)
+      '<' = little-endian
+      '>' = big-endian
+  - Following chars = type codes
+      'H' = unsigned short (2 bytes)
+      'I' = unsigned int (4 bytes)
+      'Q' = unsigned long long (8 bytes)
+      's' = bytes strings, etc.
+
+Example:
+
+    import struct
+
+    data = struct.pack('!HQ', some_short, running_total)
+    short_val, total = struct.unpack('!HQ', data)
+
+
+2.6 Example: running total server
+---------------------------------
+
+Server:
+- Listens on port 12345
+- Receives 2 bytes (unsigned short)
+- Adds to running total
+- Sends back 8-byte unsigned long long
+
+    import struct
+    from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR
+
+    HOST = ''
+    PORT = 12345
+    BUF = 2  # unsigned short
+
+    total = 0
+
+    with socket(AF_INET, SOCK_STREAM) as s:
+        s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+        s.bind((HOST, PORT))
+        s.listen(5)
+        while True:
+            sc, _ = s.accept()
+            with sc:
+                data = sc.recv(BUF)
+                if len(data) < BUF:
+                    continue
+                (val,) = struct.unpack('!H', data)
+                total += val
+                sc.sendall(struct.pack('!Q', total))
+
+
+====================================================
+3. PYTHON MULTITHREADING & THREADED SERVERS
+====================================================
+
+3.1 Basic threading
+-------------------
+
+Creating and joining threads:
+
+    from threading import Thread
+
+    def worker(name):
+        while True:
+            print(name)
+
+    threads = []
+    for i in range(10):
+        t = Thread(target=worker, args=(i,))
+        t.start()
+        threads.append(t)
+
+    for t in threads:
+        t.join()
+
+Notes:
+- target=worker (without parentheses).
+- args=(i,) is a tuple; the comma is required.
+
+
+3.2 Race conditions and locks
+-----------------------------
+
+Problem:
+
+    from threading import Thread
+
+    num = 0
+
+    def increment():
+        global num
+        for _ in range(1_000_000):
+            num += 1  # multiple steps: read, add, write
+
+    threads = [Thread(target=increment) for _ in range(10)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    print(num)  # often < 10_000_000 due to races
+
+Fix 1: using a lock / semaphore:
+
+    from threading import Thread, Semaphore
+
+    num = 0
+    lock = Semaphore()
+
+    def safe_increment():
+        global num
+        for _ in range(1_000_000):
+            with lock:
+                num += 1
+
+Fix 2: using queues & message passing:
+
+    from queue import Queue
+    from threading import Thread
+
+    input_q = Queue()
+    output_q = Queue()
+
+    def worker():
+        n = input_q.get()
+        tmp = 0
+        for _ in range(n):
+            tmp += 1
+        output_q.put(tmp)
+
+    threads = [Thread(target=worker) for _ in range(10)]
+    for t in threads:
+        t.start()
+        input_q.put(1_000_000)
+
+    for t in threads: t.join()
+
+    total = 0
+    while not output_q.empty():
+        total += output_q.get()
+    print(total)
+
+
+3.3 Threaded vowel-doubling server (Q1)
+---------------------------------------
+
+Goal:
+- TCP server
+- For each connection: read sentence, double vowels (a→aa, e→ee, etc.), send back result
+- Thread per connection
+
+Server:
+
+    from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR
+    from threading import Thread
+
+    HOST = ''
+    PORT = 12345
+    BUF  = 1024
+
+    def double_vowels(text: str) -> str:
+        vowels = 'aeiouAEIOU'
+        out = []
+        for ch in text:
+            if ch in vowels:
+                out.append(ch * 2)
+            else:
+                out.append(ch)
+        return ''.join(out)
+
+    def handle_client(sc):
+        with sc:
+            data = sc.recv(BUF)
+            if not data:
+                return
+            text = data.decode('utf-8')
+            reply = double_vowels(text)
+            sc.sendall(reply.encode('utf-8'))
+
+    def main():
+        with socket(AF_INET, SOCK_STREAM) as s:
+            s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+            s.bind((HOST, PORT))
+            s.listen(5)
+            while True:
+                sc, _ = s.accept()
+                Thread(target=handle_client, args=(sc,), daemon=True).start()
+
+    if __name__ == '__main__':
+        main()
+
+Client:
+
+    from socket import socket, AF_INET, SOCK_STREAM
+    from sys import argv
+
+    HOST = '127.0.0.1'
+    PORT = 12345
+    BUF  = 1024
+
+    def main():
+        if len(argv) != 2:
+            print(f'{argv[0]} "<sentence>"')
+            return
+        with socket(AF_INET, SOCK_STREAM) as s:
+            s.connect((HOST, PORT))
+            s.sendall(argv[1].encode('utf-8'))
+            reply = s.recv(BUF)
+            print('Server reply:', reply.decode('utf-8'))
+
+    if __name__ == '__main__':
+        main()
+
+
+3.4 Vowel server that returns previous result (Q2)
+--------------------------------------------------
+
+Goal:
+- Use a Queue to store results.
+- First connection gets "OK".
+- Each connection:
+  1. Reads input, computes current result.
+  2. Sends back previous result (or "OK" if none).
+  3. Queues its result for next client.
+
+    from queue import Queue
+
+    prev_results = Queue()
+
+    def handle_client(sc):
+        with sc:
+            data = sc.recv(BUF)
+            if not data:
+                return
+            text = data.decode('utf-8')
+            my_result = double_vowels(text)
+            # get previous
+            if prev_results.empty():
+                to_send = 'OK'
+            else:
+                to_send = prev_results.get()
+            sc.sendall(to_send.encode('utf-8'))
+            prev_results.put(my_result)
+
+Other parts (server main, client) same as section 3.3.
+
+
+====================================================
+4. ASYNCIO
+====================================================
+
+4.1 Coroutines vs threads
+-------------------------
+
+- Threads: multiple OS threads; scheduler preemptively switches between them.
+- Coroutines (asyncio):
+  - async def f(): defines coroutine.
+  - await f() can suspend at an await expression; event loop switches tasks.
+  - Single OS thread but many logical tasks.
+
+
+4.2 asyncio echo server & client
+--------------------------------
+
+Server:
+
+    from asyncio import run, start_server, StreamReader, StreamWriter
+
+    async def echo(reader: StreamReader, writer: StreamWriter) -> None:
+        data = await reader.readline()
+        message = data.decode()
+        addr = writer.get_extra_info('peername')
+        print("Received", message.strip(), "from", addr)
+        writer.write(data)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    async def main():
+        server = await start_server(echo, '127.0.0.1', 12345)
+        await server.serve_forever()
+
+    run(main())
+
+Client:
+
+    from asyncio import run, open_connection
+    from sys import argv
+
+    async def client(msg: str):
+        reader, writer = await open_connection('127.0.0.1', 12345)
+        writer.write((msg + '\n').encode())
+        data = await reader.readline()
+        print("Reply:", data.decode().strip())
+        writer.close()
+        await writer.wait_closed()
+
+    run(client(argv[1]))
+
+
+4.3 asyncio multi-client pattern
+--------------------------------
+
+    from asyncio import run, create_task, sleep, open_connection
+
+    async def send_message(client_id, reps):
+        reader, writer = await open_connection('localhost', 12345)
+        for i in range(reps):
+            writer.write(f'This is {client_id}\n'.encode())
+            await writer.drain()
+            await sleep(0)
+        writer.close()
+        await writer.wait_closed()
+
+    async def main(c, r):
+        tasks = [create_task(send_message(i, r)) for i in range(c)]
+        for t in tasks:
+            await t
+
+    run(main(4, 2))
+
+
+4.4 Debugging buggy asyncio servers/clients
+-------------------------------------------
+
+Common issues:
+- Wrong HOST/PORT (client and server mismatch).
+- Forgetting to write reply (writer.write, await drain).
+- Using readline without sending newline → client/server blocks forever.
+- Swallowing exceptions with bare "except: pass" (no error shown).
+- Tools:
+  - tcpdump / Wireshark on port to check if any traffic.
+  - python3 -m trace -t --ignore-dir=/usr script.py to trace calls.
+  - lsof -i -P to check which ports are listening.
+  - print exceptions instead of ignoring.
+
+
+4.5 asyncio vowel-doubling server (Q3)
+--------------------------------------
+
+    from asyncio import run, start_server, StreamReader, StreamWriter
+
+    def double_vowels(text: str) -> str:
+        vowels = 'aeiouAEIOU'
+        return ''.join(ch*2 if ch in vowels else ch for ch in text)
+
+    async def handle(reader: StreamReader, writer: StreamWriter) -> None:
+        data = await reader.readline()
+        if not data:
+            writer.close()
+            await writer.wait_closed()
+            return
+        text = data.decode('utf-8').rstrip('\\n')
+        out = double_vowels(text)
+        writer.write((out + '\\n').encode('utf-8'))
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    async def main():
+        server = await start_server(handle, '127.0.0.1', 12345)
+        await server.serve_forever()
+
+    run(main())
+
+
+====================================================
+5. ENCRYPTION, TLS, TUNNELS, HTTPS
+====================================================
+
+5.1 Why encryption?
+-------------------
+
+Without encryption (HTTP/plain TCP):
+- Anyone on same network can sniff packets (tcpdump, Wireshark).
+- URLs, search queries, form data, passwords all visible in clear text.
+
+Goals:
+- Confidentiality (privacy)
+- Integrity (no tampering)
+- Authentication (know who you’re talking to)
+
+
+5.2 Symmetric crypto with cryptography.fernet
+---------------------------------------------
+
+Installation:
+
+    pip install cryptography
+
+Usage:
+
+    from cryptography.fernet import Fernet
+
+    key = Fernet.generate_key()
+    f = Fernet(key)
+    ciphertext = f.encrypt(b"Hello World")
+    plaintext = f.decrypt(ciphertext)
+    print(plaintext)  # b'Hello World'
+
+Important:
+- Same key used to encrypt and decrypt (symmetric).
+- Ciphertext changes on each run, but decrypts correctly with same key.
+
+
+5.3 TLS basics and self-signed certs
+------------------------------------
+
+Idea:
+- Use TLS (Transport Layer Security) instead of hand-rolling protocols.
+- Server needs certificate (public key + signature) and private key.
+- You can create your own self-signed cert for testing.
+
+Typical steps (conceptual):
+1. Map a hostname to 127.0.0.1 in /etc/hosts (e.g., "horiem.ca").
+2. Create server.cnf with subject info (country, org, common name).
+3. Use openssl to generate key and certificate:
+   - openssl req -x509 -newkey rsa:4096 -keyout server.key -out server.crt ...
+4. Concatenate server.key and server.crt into server.pem.
+
+
+5.4 TLS server & client in Python
+---------------------------------
+
+Server:
+
+    from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR
+    from ssl import create_default_context, Purpose
+
+    HOST = ''
+    PORT = 12345
+    purpose = Purpose.CLIENT_AUTH
+    context = create_default_context(purpose, cafile=None)
+    context.load_cert_chain('server.pem')
+
+    listener = socket(AF_INET, SOCK_STREAM)
+    listener.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+    listener.bind((HOST, PORT))
+    listener.listen(1)
+
+    raw_sock, addr = listener.accept()
+    ssl_sock = context.wrap_socket(raw_sock, server_side=True)
+    ssl_sock.sendall('Hello World!'.encode('utf-8'))
+    ssl_sock.close()
+
+Client:
+
+    from socket import socket, AF_INET, SOCK_STREAM
+    from ssl import create_default_context, Purpose
+
+    HOST = 'horiem.ca'
+    PORT = 12345
+    BUF  = 1024
+
+    context = create_default_context(Purpose.SERVER_AUTH, cafile='server.crt')
+
+    raw_sock = socket(AF_INET, SOCK_STREAM)
+    raw_sock.connect((HOST, PORT))
+    ssl_sock = context.wrap_socket(raw_sock, server_hostname=HOST)
+
+    while True:
+        data = ssl_sock.recv(BUF)
+        if not data:
+            break
+        print(data.decode('utf-8'))
+
+    ssl_sock.close()
+
+
+5.5 Tunnels (ssh, stunnel) & HTTPS
+----------------------------------
+
+Prime directive:
+- "Only experts should write crypto; everyone else should use the tools they provide."
+
+SSH tunnel example:
+- Forward local port 12345 to remote machine:
+
+    ssh -L 12345:127.0.0.1:12345 -N user@remote-host
+
+Then connect to localhost:12345 in your Python code; tunnel handles encryption.
+
+HTTPS with requests:
+
+    import requests
+    r = requests.get('https://www.camosun.ca')
+    print(r.status_code)
+    print(r.text)
+
+Wireshark on HTTPS:
+- Can see IP addresses, TLS handshake, certificate info.
+- Cannot see HTTP payload (encrypted).
+
+
+5.6 TLS handshake (simplified theory)
+-------------------------------------
+
+Typical TLS 1.2-like flow:
+1. TCP 3-way handshake (SYN, SYN/ACK, ACK).
+2. ClientHello (client → server):
+   - TLS version, list of cipher suites, random number.
+3. ServerHello (server → client):
+   - Chosen cipher suite, random number.
+   - Send server certificate (with public key).
+4. ClientKeyExchange (client):
+   - Send data allowing server and client to derive shared secret (e.g., pre-master secret).
+5. Both sides derive session keys from shared secret + randoms.
+6. ChangeCipherSpec & Finished:
+   - Switch to encrypted traffic.
+7. Application data:
+   - All subsequent data encrypted with symmetric cipher.
+8. Close:
+   - Encrypted alerts, connection closed.
+
+
+====================================================
+6. RUNNING PYTHON ON iOS (BeeWare/Briefcase)
+====================================================
+
+6.1 Setup on macOS
+------------------
+
+Create virtual environment and install briefcase:
+
+    mkdir tutorial
+    cd tutorial
+    python3.13 -m venv beeware-venv
+    source beeware-venv/bin/activate
+    python -m pip install briefcase
+
+Create project:
+
+    briefcase new
+    # answer prompts for project name etc.
+    cd helloworld
+
+Run desktop dev app:
+
+    briefcase dev
+
+Edit code in helloworld/src/helloworld/app.py; re-run "briefcase dev" to see changes.
+
+
+6.2 Network-aware Toga app (high level)
+---------------------------------------
+
+The slides show an app:
+
+- class HelloWorld(toga.App):
+  - startup(self) builds GUI with a label (self.msg_label).
+  - async_startup(self) uses asyncio.start_server to listen on a TCP port.
+  - handle_requests(self, reader, writer) reads data and updates self.msg_label.
+
+Commands:
+- briefcase dev → run desktop version.
+- echo "Hello" | nc 127.0.0.1 12345 → send data to app.
+
+
+6.3 Building for iOS
+--------------------
+
+Within project:
+
+    briefcase create iOS   # only first time
+    briefcase build iOS
+    briefcase run iOS
+
+Shortcut for update/rebuild/run:
+
+    briefcase run -u iOS
+
+If Xcode complains "iOS platform not installed":
+- Open Xcode → Settings → Platforms → install iOS platform.
+
+
+====================================================
+7. DJANGO & INTERACTING WITH PROTOCOLS
+====================================================
+
+7.1 Django project structure and flow
+-------------------------------------
+
+Key concepts:
+- project vs app
+- manage.py
+- settings.py
+- urls.py
+- views.py
+- models.py
+- templates/
+- migrations/
+
+Flow for a request:
+1. URL requested (e.g., /game/).
+2. Project urls.py routes to app’s urls.py via include().
+3. App urls.py routes to a view function/class.
+4. View optionally talks to models (database).
+5. View returns HttpResponse, often using render(template, context).
+6. Template engine renders HTML.
+
+
+7.2 Creating a project and app
+------------------------------
+
+(inside virtualenv / pipenv shell)
+
+Install Django:
+
+    pip install django
+
+Create project:
+
+    django-admin startproject ics226
+
+Run development server:
+
+    cd ics226
+    ./manage.py runserver
+
+Server listens on localhost:8000 (in VM, accessible via ssh tunnel).
+
+SSH tunnel example:
+
+    ssh -L 8000:127.0.0.1:8000 -N student@VM_IP
+
+Create app:
+
+    ./manage.py startapp game
+
+Now you have:
+- ics226/settings.py, urls.py
+- game/apps.py, models.py, views.py, etc.
+- db.sqlite3 (default DB).
+
+
+7.3 Basic view and URL routing
+------------------------------
+
+In game/views.py:
+
+    from django.http import HttpResponse
+
+    def index(request):
+        return HttpResponse('Hello world!')
+
+In game/urls.py:
+
+    from django.urls import path
+    from . import views
+
+    urlpatterns = [
+        path('', views.index, name='index'),
+    ]
+
+In ics226/urls.py (project):
+
+    from django.contrib import admin
+    from django.urls import include, path
+
+    urlpatterns = [
+        path('admin/', admin.site.urls),
+        path('game/', include('game.urls')),
+    ]
+
+Visiting /game/ calls the index view.
+
+
+7.4 URL parameters
+------------------
+
+View:
+
+    from django.http import HttpResponse
+
+    def greet(request, name):
+        return HttpResponse(f'Hello {name}')
+
+URLs:
+
+    from django.urls import path
+    from . import views
+
+    urlpatterns = [
+        path('', views.index, name='index'),
+        path('greet/<str:name>/', views.greet, name='greet'),
+    ]
+
+URL /game/greet/Michael/ → "Hello Michael".
+
+
+7.5 Models, admin, migrations
+-----------------------------
+
+Model example (game/models.py):
+
+    from django.db import models
+
+    class Player(models.Model):
+        tag = models.CharField(max_length=1)
+        row = models.IntegerField()
+        col = models.IntegerField()
+
+        def __str__(self):
+            return f'{self.tag} @({self.row}, {self.col})'
+
+Register model in admin (game/admin.py):
+
+    from django.contrib import admin
+    from .models import Player
+
+    admin.site.register(Player)
+
+Add app to INSTALLED_APPS (ics226/settings.py):
+
+    INSTALLED_APPS = [
+        # ...
+        'game',
+    ]
+
+Run migrations:
+
+    ./manage.py makemigrations
+    ./manage.py migrate
+
+Create superuser:
+
+    ./manage.py createsuperuser
+
+Then login to /admin/ and manage Player records.
+
+
+7.6 Querying models in views
+----------------------------
+
+Get player by primary key (game/views.py):
+
+    from django.http import HttpResponse
+    from .models import Player
+
+    def get_player(request, player_id):
+        players = Player.objects.filter(pk=player_id)
+        if len(players) == 1:
+            p = players[0]
+            return HttpResponse(f'Player {p.tag} is at row {p.row} and col {p.col}')
+        else:
+            return HttpResponse('No such player')
+
+URL:
+
+    path('player/<int:player_id>/', views.get_player, name='player'),
+
+Better approach: use get_object_or_404(Player, pk=player_id).
+
+
+7.7 Generic CreateView / UpdateView
+-----------------------------------
+
+Template (game/templates/game/player_form.html):
+
+    <form action="" method="post">
+      {% csrf_token %}
+      <table>{{ form.as_table }}</table>
+      <input type="submit" value="Submit">
+    </form>
+
+Views (game/views.py):
+
+    from django.views.generic.edit import CreateView, UpdateView
+    from django.urls import reverse_lazy
+    from .models import Player
+
+    class PlayerCreate(CreateView):
+        model = Player
+        fields = '__all__'
+        success_url = reverse_lazy('players')
+
+    class PlayerUpdate(UpdateView):
+        model = Player
+        fields = ['row', 'col']
+        success_url = reverse_lazy('players')
+
+URL patterns:
+
+    path('player/create/', views.PlayerCreate.as_view(), name='player_create'),
+    path('player/update/<int:pk>/', views.PlayerUpdate.as_view(), name='player_update'),
+
+
+7.8 Manual create/move endpoints
+--------------------------------
+
+Example (from slides):
+
+    def create(request, tag, row, col):
+        Player.create_player(tag, row, col).save()
+
+    def move(request, tag, direction):
+        player = Player.objects.get(tag=tag)
+        match direction:
+            case 'up':
+                player.row -= 1
+            case 'down':
+                player.row += 1
+            case 'left':
+                player.col -= 1
+            case 'right':
+                player.col += 1
+            case _:
+                return HttpResponse('No such direction')
+        player.save()
+        return HttpResponse('Done')
+
+
+7.9 Template with loops & links
+-------------------------------
+
+Template game/templates/game/player_list.html:
+
+    {% if player_list %}
+    <ul>
+      {% for player in player_list %}
+        <li><a href="{% url 'player' player.id %}">{{ player.tag }}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No players.</p>
+    {% endif %}
+
+View:
+
+    from django.shortcuts import render
+    from .models import Player
+
+    def get_all_players(request):
+        players = Player.objects.all()
+        return render(request, 'game/player_list.html', {'player_list': players})
+
+
+7.10 Forms with buttons (POST data)
+-----------------------------------
+
+Template (button.html):
+
+    Hello {{ name }}, how are you?
+    <form action="{% url 'followup' %}" method="post">
+      {% csrf_token %}
+      <button name="button_id" value="fine">Fine</button>
+      <button name="button_id" value="not_fine">Not Fine</button>
+    </form>
+
+Views:
+
+    def greet(request, name):
+        return render(request, 'game/button.html', {'name': name})
+
+    def followup(request):
+        try:
+            answer = request.POST['button_id']
+        except KeyError:
+            return HttpResponse('Sorry...')
+        if answer == 'fine':
+            return HttpResponse('Great')
+        else:
+            return HttpResponse('Sorry to hear that')
+
+
+7.11 Validation in models
+-------------------------
+
+Custom validators and clean() override (game/models.py):
+
+    from django.core.exceptions import ValidationError
+    from django.db import models
+
+    def validate_col_range(value):
+        if value < 1 or value > 10:
+            raise ValidationError('Column out of range', code='col_value')
+
+    def validate_row_range(value):
+        if value < 1 or value > 10:
+            raise ValidationError('Row out of range', code='row_value')
+
+    def validate_unique_tag(value):
+        players = Player.objects.filter(tag=value)
+        if players:
+            raise ValidationError('Tag already taken', code='duplicate')
+
+    class Player(models.Model):
+        tag = models.CharField(max_length=1, validators=[validate_unique_tag])
+        row = models.IntegerField(validators=[validate_row_range])
+        col = models.IntegerField(validators=[validate_col_range])
+
+        def clean(self):
+            prev = Player.objects.filter(pk=self.pk)
+            if prev:
+                if abs(self.row - prev[0].row) > 1:
+                    raise ValidationError('Row too far', code='row_distance')
+                if abs(self.col - prev[0].col) > 1:
+                    raise ValidationError('Column too far', code='col_distance')
+
+
+7.12 WebSockets + Channels + Daphne (high-level)
+------------------------------------------------
+
+Components:
+
+1. Install:
+   - channels
+   - daphne
+
+2. ASGI configuration:
+   - In asgi.py, create ProtocolTypeRouter with:
+     - "http": default Django ASGI application
+     - "websocket": URLRouter with websocket_urlpatterns
+
+3. game/urls.py includes websocket URLs:
+   - websocket_urlpatterns = [
+       re_path(r'ws/statusMsg/$', views.SocketConsumer.as_asgi()),
+     ]
+
+4. Consumer class in views.py:
+   - subclass WebsocketConsumer (or AsyncWebsocketConsumer)
+   - def connect(self):
+       self.accept()
+       # optionally connect to signals (post_save for Player)
+   - def receive(self, text_data):
+       # process messages (if any)
+   - def disconnect(self, close_code):
+       # disconnect from signals
+
+5. Signals:
+   - In a separate module, connect post_save signal of Player to broadcast to group.
+   - In consumer, send messages to WebSocket clients when Player changes.
+
+6. JavaScript in template:
+   - const socket = new WebSocket('ws://' + window.location.host + '/ws/statusMsg/');
+   - socket.onmessage = (event) => { update DOM with event.data; };
+
+
+7.13 Testing in Django
+----------------------
+
+Example unit test (game/tests.py):
+
+    from django.test import TestCase
+    from .models import Player
+
+    class PlayerTestCase(TestCase):
+        def test_create(self):
+            self.client.post('/game/player/create', {'tag': 'T', 'row': 3, 'col': 7})
+            p = Player.objects.get(tag='T')
+            self.assertEqual(p.row, 3)
+            self.assertEqual(p.col, 7)
+
+Run tests:
+
+    ./manage.py test
+
+
+7.14 Deployment basics (Render, gunicorn, PostgreSQL)
+-----------------------------------------------------
+
+Key points:
+
+- DEBUG = False in production.
+- ALLOWED_HOSTS should include your domain / Render hostname.
+- SECRET_KEY must be kept secret (environment variable).
+- Use PostgreSQL instead of sqlite:
+  - Install psycopg2 / psycopg2-binary.
+  - Configure DATABASES in settings.py.
+- Use gunicorn for WSGI HTTP server.
+- Static files:
+  - Collect with ./manage.py collectstatic.
+  - Serve via whitenoise or nginx.
+- Render:
+  - Connect GitHub repo.
+  - Set environment variables (SECRET_KEY, DEBUG, DB URL).
+  - Render builds & deploys automatically from main branch.
+
+
+====================================================
+8. FILES IN PYTHON (because of exam hint)
+====================================================
+
+Basic patterns:
+
+Reading text file:
+
+    with open('data.txt', 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.rstrip('\n')
+            ...
+
+Writing text file:
+
+    with open('out.txt', 'w', encoding='utf-8') as f:
+        f.write('Hello\\n')
+
+Binary mode (for bytes / struct / images):
+
+    with open('data.bin', 'rb') as f:
+        data = f.read()
+
+    with open('out.bin', 'wb') as f:
+        f.write(b'\\x00\\x01\\x02')
+
+Modes:
+- 'r'  – read text
+- 'w'  – write text (overwrite)
+- 'a'  – append text
+- 'rb' – read binary
+- 'wb' – write binary
+
+
+====================================================
+9. “INSTRUCTOR PROBABLY WON’T GO THIS FAR BUT COULD” QUESTIONS
+====================================================
+
+9.1 Protocol design: direction + player in one byte
+---------------------------------------------------
+
+Goal:
+- Direction: Up, Down, Left, Right.
+- Player ID: 1–10.
+- Pack both into one byte.
+
+Design:
+- Directions mapping:
+  - 'U' = 0
+  - 'L' = 1
+  - 'R' = 2
+  - 'D' = 3
+- Need 2 bits for direction (0–3).
+- Player: 1–10 → store player_id - 1 (0–9) in 4 bits.
+- Layout: dd pppp (2 + 4 = 6 bits, fits in 1 byte).
+
+Encode/decode:
+
+    DIR_MAP = {'U': 0, 'L': 1, 'R': 2, 'D': 3}
+    REV_DIR = {v: k for k, v in DIR_MAP.items()}
+
+    def encode_command(direction: str, player_id: int) -> int:
+        if direction not in DIR_MAP:
+            raise ValueError("Bad direction")
+        if not (1 <= player_id <= 10):
+            raise ValueError("Bad player id")
+        d = DIR_MAP[direction]
+        p = player_id - 1
+        return (d << 4) | p       # ddpppp
+
+    def decode_command(byte: int) -> tuple[str, int]:
+        d = (byte >> 4) & 0b11
+        p = byte & 0b1111
+        return REV_DIR[d], p + 1
+
+
+9.2 asyncio client packing two 4-bit coords in one byte
+-------------------------------------------------------
+
+Goal:
+- x and y are integers in [0,15].
+- Pack x into high 4 bits, y into low 4 bits.
+- Send one byte to server at port 34567 via asyncio.
+
+    from asyncio import run, open_connection
+    from sys import argv
+
+    HOST = '127.0.0.1'
+    PORT = 34567
+
+    async def client(x, y):
+        if not (0 <= x <= 15 and 0 <= y <= 15):
+            raise ValueError("coords must be in [0,15]")
+        b = (x << 4) | y      # high 4 bits = x, low 4 bits = y
+        reader, writer = await open_connection(HOST, PORT)
+        writer.write(bytes([b]))
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    if __name__ == '__main__':
+        if len(argv) != 3:
+            print(argv[0], '<x> <y>')
+        else:
+            run(client(int(argv[1]), int(argv[2])))
+
+
+9.3 Threaded TLS server with bitmask alert
+------------------------------------------
+
+Goal:
+- TLS-encrypted TCP server.
+- Each connection sends 1 byte.
+- If top 4 bits are all 1 (0xF0), print "ALERT".
+
+    from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR
+    from ssl import create_default_context, Purpose
+    from threading import Thread
+
+    HOST = ''
+    PORT = 12345
+    MASK = 0xF0  # top 4 bits
+
+    context = create_default_context(Purpose.CLIENT_AUTH, cafile=None)
+    context.load_cert_chain('server.pem')
+
+    def handle(raw_sock):
+        with context.wrap_socket(raw_sock, server_side=True) as s:
+            data = s.recv(1)
+            if data:
+                b = data[0]
+                if (b & MASK) == MASK:
+                    print("ALERT")
+
+    with socket(AF_INET, SOCK_STREAM) as listener:
+        listener.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+        listener.bind((HOST, PORT))
+        listener.listen(5)
+        while True:
+            raw, addr = listener.accept()
+            Thread(target=handle, args=(raw,), daemon=True).start()
+
+
+9.4 Django + WebSockets "describe how" question
+-----------------------------------------------
+
+Possible exam-style answer:
+
+- To push live updates of Player positions to all browsers without reloading:
+  1. Install channels and daphne.
+  2. Configure ASGI (asgi.py) with ProtocolTypeRouter:
+     - "http": Django ASGI app
+     - "websocket": URLRouter with websocket_urlpatterns.
+  3. Implement a WebSocket consumer (e.g., AsyncWebsocketConsumer) that:
+     - On connect: accepts connection and joins a group.
+     - On receive: maybe handle commands (optional).
+     - On disconnect: leaves group.
+  4. In models, use post_save signal for Player:
+     - When a Player is saved, send updated data to the WebSocket group.
+  5. In HTML template, use JavaScript:
+     - Open websocket connection.
+     - Update DOM whenever a message is received (e.g., redraw game board).
+
+Key terms to mention:
+- channels, daphne, ASGI, ProtocolTypeRouter, URLRouter, Consumer, group_send, WebSocket.
+
+
+9.5 Check if integer is power of two (bit trick)
+------------------------------------------------
+
+    def is_power_of_two(n: int) -> bool:
+        return n > 0 and (n & (n - 1)) == 0
+
+Explanation:
+- A power of 2 has exactly one 1 in its binary representation.
+- Subtracting 1 flips all bits below that 1 and clears it.
+- ANDing n with n-1 gives 0 only for powers of two.
+
+
+9.6 Race condition explanation
+------------------------------
+
+Explain in words:
+
+- num += 1 is not atomic: it breaks into:
+  1. Load num from memory
+  2. Add 1
+  3. Store back to memory
+- With two threads, they can interleave like:
+  - T1 reads num (10)
+  - T2 reads num (10)
+  - T1 writes 11
+  - T2 writes 11 → lost increment
+- Correct fix:
+  - Use a mutex / lock (Semaphore) around num += 1.
+  - Or avoid shared mutable state by using queues/message passing.
+
+
+====================================================
+END OF CHEAT SHEET
+====================================================
+"""
+
+file_path = "/mnt/data/exam_cheatsheet.txt"
+with open(file_path, "w", encoding="utf-8") as f:
+    f.write(content)
+
+file_path
