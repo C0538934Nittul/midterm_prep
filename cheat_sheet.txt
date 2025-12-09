@@ -1,0 +1,624 @@
+==== SECTION 1: BITS AND BITMASK PRACTICE ====
+1.1 Core theory (for fill-in-the-blanks / matching)
+Bitwise operators in Python:
+AND: x & y → bit is 1 only if both bits are 1
+OR: x | y → bit is 1 if at least one bit is 1
+XOR: x ^ y → bit is 1 if exactly one bit is 1
+NOT: ~x → bitwise inversion. In Python, ~x == -(x + 1)
+Shifts:
+Left shift: x << k → shifts bits to the left by k, same as x * 2**k
+Right shift: x >> k → shifts bits to the right by k, same as x // 2**k for non-negative x
+Bit masks:
+Mask for bit n: (1 << n)
+Test bit n: (x & (1 << n)) != 0
+Set bit n: x | (1 << n)
+Clear bit n: x & ~(1 << n)
+Two’s complement (theory line):
+To represent negative –N in b bits: write N in b bits, flip all bits, then add 1.
+In Python, integers are unbounded, but bitwise ops behave as if two’s complement is infinite width.
+Exam-style phrases:
+“A bit mask is an integer where specific bits are set to 1 to select those bits in another integer.”
+“Shifting left by k is equivalent to multiplying by 2 to the power k for non-negative integers.”
+1.2 Function: First two bits of a number
+Spec:
+Write a function that takes in a number and prints out the first two bits of that number.
+Interpretation: “first two bits” = two most significant bits of its binary representation (for n ≥ 0).
+Implementation (return string and print inside):
+def first_two_bits(n: int) -> str:
+"""
+Return the first two (most significant) bits of a non-negative integer n
+as a 2-character string like '00', '01', '10', or '11'.
+Also prints them.
+"""
+if n < 0:
+raise ValueError("Expected non-negative integer")
+# Reduce n until it fits in 2 bits (i.e. < 4)
+num = n
+while num >= 4:
+    num >>= 1
+
+result = f"{num:02b}"
+print("First two bits of", n, "are", result)
+return result
+Exam theory line:
+“To get the two most significant bits, repeatedly right-shift until the number fits in 2 bits, then format with 2-bit binary.”
+1.3 Function: Count non-zero bits (population count)
+Spec:
+Write a function that takes in a number and prints out the number of non-zero bits in that number.
+Implementation (Brian Kernighan’s trick):
+def count_ones(n: int) -> int:
+"""
+Return and print the number of 1-bits in the binary representation of n.
+Uses Brian Kernighan's algorithm (n &= n - 1).
+"""
+if n < 0:
+raise ValueError("Expected non-negative integer")
+count = 0
+num = n
+while num:
+    num &= num - 1   # clear lowest set bit
+    count += 1
+
+print("Number of 1-bits in", n, "=", count)
+return count
+Exam theory line:
+“Brian Kernighan’s algorithm repeatedly clears the lowest set bit using n &= n - 1, running in O(k) where k is the number of 1-bits.”
+1.4 Function: Count how often pattern "10" appears
+Spec:
+Write a function that takes in a number and prints out how often the pattern "10" appears in that number.
+We’ll use a string-based approach for clarity:
+def count_pattern_10(n: int) -> int:
+"""
+Count and print how often the bit pattern '10' appears
+in the binary representation of n (as a substring).
+Example: n = 0b1010 -> '1010' has '10' twice.
+"""
+if n < 0:
+raise ValueError("Expected non-negative integer")
+b = f"{n:b}"
+count = 0
+for i in range(len(b) - 1):
+    if b[i:i+2] == "10":
+        count += 1
+
+print(f"Pattern '10' appears {count} times in {b} (n={n})")
+return count
+Exam phrase:
+“To count occurrences of the bit pattern '10', convert the number to its binary string and slide a 2-character window across it.”
+1.5 Function: From list, find number with most 1s
+Spec:
+Write a function that takes in a list of numbers and prints out the number with the most 1s in its binary representation.
+def number_with_most_ones(nums: list[int]) -> int:
+"""
+Return and print the number in nums that has the most 1-bits.
+If there is a tie, the first such number is returned.
+"""
+if not nums:
+raise ValueError("List cannot be empty")
+def ones(x: int) -> int:
+    c = 0
+    n = x
+    while n:
+        n &= n - 1
+        c += 1
+    return c
+
+best = max(nums, key=ones)
+print("Number with most 1s in", nums, "is", best, "with", ones(best), "ones")
+return best
+Exam phrase:
+“We can use max(nums, key=ones) where ones(x) counts 1-bits to find the element with the most set bits.”
+1.6 Function: Set Fibonacci bit positions
+Spec:
+Write a function that takes in an integer n and returns a number with bits
+1, 2, 3, 5, 8, 13, 21, ..., n set.
+def fib_bits(n: int) -> int:
+"""
+Return an integer whose bit positions corresponding to Fibonacci numbers
+(1,2,3,5,8,13,...) up to n are set to 1.
+Bit 0 is ignored; bit 1 corresponds to value 2**1, etc.
+"""
+if n < 1:
+return 0
+result = 0
+a, b = 1, 2   # generate Fibonacci-like sequence: 1, 2, 3, 5, 8, ...
+while a <= n:
+    result |= 1 << a
+    a, b = b, a + b
+
+print(f"Fib bits up to {n}: {bin(result)}")
+return result
+Exam phrase:
+“We generate Fibonacci positions a, b and set bit a with result |= 1 << a as long as a <= n.”
+1.7 Small test helper for bit functions
+def test_bits_section() -> None:
+print("[TEST] Bits section")
+assert first_two_bits(0) == "00"
+assert first_two_bits(1) == "01"
+assert first_two_bits(8) == "10"
+assert count_ones(0) == 0
+assert count_ones(7) == 3
+assert count_ones(8) == 1
+
+assert count_pattern_10(0b10) == 1
+assert count_pattern_10(0b1010) == 2
+
+assert number_with_most_ones([1, 3, 7, 8]) == 7
+
+fb = fib_bits(10)
+assert (fb & (1 << 1)) != 0
+assert (fb & (1 << 2)) != 0
+assert (fb & (1 << 3)) != 0
+assert (fb & (1 << 5)) != 0
+print("  OK")
+==== SECTION 2: REDUCE + TUPLE ACCUMULATORS + RECURSION ====
+2.1 Theory: reduce (for MCQs / match)
+from functools import reduce
+Signature: reduce(function, iterable, initial_accumulator)
+The function must take two arguments: (accumulator, current_element) and return a new accumulator.
+Key exam sentence:
+“An accumulator is the value that carries the partial result across iterations of reduce.”
+“We often use a tuple accumulator to hold multiple pieces of state, e.g. (index, running_sum).”
+2.2 add_every(n, lst) using (index, total)
+Spec:
+Sum every n-th element of a list using reduce, without explicit loops.
+from functools import reduce
+def add_every(n: int, lst: list[int]) -> int:
+"""
+Return the sum of every n-th element in lst.
+Example: add_every(2, [1,2,3,4,5,6]) == 2 + 4 + 6.
+Uses reduce with (index, total) accumulator.
+"""
+initial_acc = (0, 0) # (index, total)
+def step(acc: tuple[int, int], value: int) -> tuple[int, int]:
+    index, total = acc
+    new_index = index + 1
+
+    if new_index % n == 0:
+        new_total = total + value
+    else:
+        new_total = total
+
+    return (new_index, new_total)
+
+final_index, final_total = reduce(step, lst, initial_acc)
+return final_total
+Test helper:
+def test_add_every() -> None:
+print("[TEST] add_every")
+assert add_every(2, [1, 2, 3, 4, 5, 6]) == 2 + 4 + 6
+assert add_every(3, [1, 2, 3, 4, 5, 6, 7]) == 3 + 6
+assert add_every(1, [10, 20, 30]) == 60
+assert add_every(5, [1, 2, 3, 4, 5]) == 5
+print(" OK")
+Exam phrase:
+“In add_every, the tuple accumulator (index, total) is updated at each step, and we only add the current value when the index is a multiple of n.”
+2.3 multiple_centre(n, lst) using (index, product)
+Spec:
+Product of all integers that are within n positions of the midpoint of the list.
+Midpoint index (0-based) = (L - 1) // 2 where L = len(lst).
+from functools import reduce
+def multiple_centre(n: int, lst: list[int]) -> int:
+"""
+Return the product of all elements whose index is within n of the midpoint.
+Midpoint index = (L - 1) // 2 for L = len(lst).
+Uses reduce with (index, product).
+"""
+L = len(lst)
+mid = (L - 1) // 2
+initial_acc = (0, 1) # (index, product), 1 is multiplicative neutral element
+def step(acc: tuple[int, int], value: int) -> tuple[int, int]:
+    index, product = acc
+
+    if abs(index - mid) <= n:
+        new_product = product * value
+    else:
+        new_product = product
+
+    new_index = index + 1
+    return (new_index, new_product)
+
+final_index, final_product = reduce(step, lst, initial_acc)
+return final_product
+Test helper:
+def test_multiple_centre() -> None:
+print("[TEST] multiple_centre")
+assert multiple_centre(0, [1, 2, 3]) == 2
+assert multiple_centre(1, [1, 2, 3]) == 1 * 2 * 3
+assert multiple_centre(1, [1, 2, 3, 4, 5]) == 2 * 3 * 4
+assert multiple_centre(10, [2, 3, 5]) == 2 * 3 * 5
+print(" OK")
+Exam phrase:
+“In multiple_centre, the midpoint index is computed as (L - 1) // 2 and we only multiply elements whose index distance from mid is <= n.”
+2.4 Recursion + reduce: find max element on a board
+Question 5:
+Given the board mentioned in Tutorial #1, use reduce without any loops or list comprehensions to find the maximum element on the board.
+Hint: Use recursion and the max function.
+Assume the board is a list of lists of ints, e.g.:
+board = [
+[1, 2, 3],
+[4, 9, 5],
+[6, 7, 8],
+]
+Plan:
+Define a recursive function max_row(row) → returns max element in a single row using reduce.
+Define max_board(board) → if only one row, return max_row(row); otherwise, recursively find max over first row and the max of the rest.
+Implementation:
+from functools import reduce
+from typing import List
+def max_row(row: List[int]) -> int:
+"""
+Find max element in a single row using reduce and no loops.
+"""
+return reduce(lambda a, b: a if a > b else b, row)
+def max_board(board: List[List[int]]) -> int:
+"""
+Recursively find the maximum element in a 2D board.
+No loops or comprehensions in this function.
+"""
+if len(board) == 1:
+return max_row(board[0])
+else:
+first_max = max_row(board[0])
+rest_max = max_board(board[1:])
+return first_max if first_max > rest_max else rest_max
+Test helper:
+def test_max_board() -> None:
+print("[TEST] max_board")
+b = [
+[1, 2, 3],
+[4, 9, 5],
+[6, 7, 8],
+]
+assert max_board(b) == 9
+print(" OK")
+Exam phrase:
+“We use recursion on the list of rows and reduce on each row to find the maximum element without writing explicit loops or list comprehensions.”
+==== SECTION 3: 3D BOX / TREASURE QUESTIONS (1–5) ====
+We’ll represent the box as a 3D list: box[layer][row][col].
+Layers: 2
+Rows per layer: 3
+Columns per row: 4
+Use 0 for empty, 1–5 for treasure values.
+We will need:
+import random
+from typing import Tuple, List
+3.1 Question 1 – Create a box (2 layers, 3 rows, 4 cols)
+Question 1:
+Create a box that has 2 layers of 3 rows and 4 columns.
+def create_empty_box() -> list[list[list[int]]]:
+"""
+Create a 2 x 3 x 4 box filled with 0s.
+box[layer][row][col]
+"""
+layers = 2
+rows = 3
+cols = 4
+box = []
+for z in range(layers):
+layer = []
+for r in range(rows):
+row = [0] * cols
+layer.append(row)
+box.append(layer)
+return box
+Shorter (comprehension) version, if allowed:
+box = [[[0 for c in range(4)] for r in range(3)] for z in range(2)]
+3.2 Question 2 – Randomly place 10 treasures (values 1..5)
+Question 2:
+Randomly place 10 treasures, whose values are randomly chosen from the range 1...5, inside the box.
+def place_treasures(box: list[list[list[int]]], count: int = 10) -> None:
+"""
+Randomly place 'count' treasures in the given 2x3x4 box.
+Each treasure's value is in the range [1..5].
+Multiple treasures may end up in the same cell; we sum values.
+"""
+layers = len(box)
+rows = len(box[0])
+cols = len(box[0][0])
+for _ in range(count):
+    z = random.randint(0, layers - 1)
+    r = random.randint(0, rows - 1)
+    c = random.randint(0, cols - 1)
+
+    value = random.randint(1, 5)
+    box[z][r][c] += value
+3.3 Question 3 – Print out the box in 2 slices (each 3x4)
+Question 3:
+Print out the box in 2 3x4 slices.
+def print_box(box: list[list[list[int]]]) -> None:
+"""
+Pretty-print the box as 2 slices (layers).
+"""
+for z, layer in enumerate(box):
+print(f"Layer {z}:")
+for row in layer:
+print(" ".join(f"{cell:2d}" for cell in row))
+print()
+Usage:
+box = create_empty_box()
+place_treasures(box, 10)
+print_box(box)
+3.4 Question 4 – Location of highest treasure
+Question 4:
+Find the location of the highest treasure (or one of them, if there are multiple highest treasures).
+We return (layer, row, col, value).
+def find_highest_treasure(box: list[list[list[int]]]) -> Tuple[int, int, int, int]:
+"""
+Return (layer, row, col, value) of one highest treasure in the box.
+"""
+best_value = -1
+best_pos = (0, 0, 0)
+for z, layer in enumerate(box):
+    for r, row in enumerate(layer):
+        for c, cell in enumerate(row):
+            if cell > best_value:
+                best_value = cell
+                best_pos = (z, r, c)
+
+z, r, c = best_pos
+return (z, r, c, best_value)
+3.5 Question 5 – Max element on the board (reduce + recursion)
+Already handled in Section 2.4 using max_board(board).
+Link them conceptually for exam:
+The “board in Tutorial #1” is a 2D structure similar to one layer of the box.
+We use reduce over rows and recursion over the list of rows to get the maximum element.
+Exam phrase:
+“To find the maximum element on the board without loops or comprehensions, we combine reduce (for each row) with recursion (for the list of rows).”
+==== SECTION 4: THREADED VOWEL SERVER + QUEUE VERSION ====
+4.1 Theory: threads (short exam notes)
+“A thread is a separate flow of control inside a single process.”
+“Race conditions occur when multiple threads read and write shared data without synchronization.”
+“We can use locks or queues (message passing) to avoid race conditions.”
+4.2 Question (1) – Threaded vowel-doubling server + client
+Spec (given):
+(1) write a server (threaded-sockets) that doubles vowels (a -> aa, e -> ee, etc.)
+write a client that reads a sentence from command line and transmits it to the server and verifies the result
+use echo as test scaffolding
+We’ll do a TCP server that spawns a thread per client.
+Server:
+from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR
+from threading import Thread
+HOST = ""
+PORT = 12345
+BUF_SIZE = 1024
+def double_vowels(text: str) -> str:
+vowels = "aeiouAEIOU"
+result_chars = []
+for ch in text:
+if ch in vowels:
+result_chars.append(ch * 2)
+else:
+result_chars.append(ch)
+return "".join(result_chars)
+def handle_client(sc: socket) -> None:
+"""
+Handle a single client: read a line, double vowels, send result.
+"""
+with sc:
+data = sc.recv(BUF_SIZE)
+if not data:
+return
+text = data.decode("utf-8")
+out = double_vowels(text)
+sc.sendall(out.encode("utf-8"))
+def threaded_server() -> None:
+with socket(AF_INET, SOCK_STREAM) as s:
+s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+s.bind((HOST, PORT))
+s.listen(5)
+print("Vowel server listening on port", PORT)
+    while True:
+        sc, addr = s.accept()
+        print("Connection from", addr)
+        t = Thread(target=handle_client, args=(sc,), daemon=True)
+        t.start()
+Client (command-line sentence input):
+from socket import socket, AF_INET, SOCK_STREAM
+from sys import argv
+def vowel_client() -> None:
+"""
+Usage: python client.py "your sentence here"
+Connects to server, sends sentence, prints reply, and verifies.
+"""
+if len(argv) != 2:
+print("Usage:", argv[0], '"sentence"')
+return
+sentence = argv[1]
+
+with socket(AF_INET, SOCK_STREAM) as s:
+    s.connect(("127.0.0.1", PORT))
+    s.sendall(sentence.encode("utf-8"))
+    reply = s.recv(1024).decode("utf-8")
+    print("Server reply:", reply)
+
+    expected = double_vowels(sentence)
+    print("Expected     :", expected)
+    print("Match?       :", reply == expected)
+Exam notes:
+“In a threaded socket server, each call to accept() returns a new socket for that client, which we pass to a dedicated thread.”
+“We must encode strings to bytes (UTF-8) before sending, and decode bytes back to strings after receiving.”
+4.3 Question (2) – Server sends result to next connection (Queue)
+Spec (given):
+(2) ...and returns the result to the next connection (hint: use queues); first time, response is OK
+Idea:
+For each client:
+Read sentence, compute my_result = double_vowels(sentence).
+If queue is empty, send back "OK".
+Else, get previous_result from queue and send that back.
+Put my_result into the queue for the next client.
+from queue import Queue
+prev_results: Queue[str] = Queue()
+def handle_client_queue(sc: socket) -> None:
+"""
+Handle client with queue logic: send previous result,
+store current result for the next connection.
+"""
+with sc:
+data = sc.recv(BUF_SIZE)
+if not data:
+return
+text = data.decode("utf-8")
+my_result = double_vowels(text)
+    if prev_results.empty():
+        to_send = "OK"
+    else:
+        to_send = prev_results.get()
+
+    sc.sendall(to_send.encode("utf-8"))
+    prev_results.put(my_result)
+def threaded_server_queue() -> None:
+with socket(AF_INET, SOCK_STREAM) as s:
+s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+s.bind((HOST, PORT))
+s.listen(5)
+print("Queue-based server listening on port", PORT)
+    while True:
+        sc, addr = s.accept()
+        print("Connection from", addr)
+        t = Thread(target=handle_client_queue, args=(sc,), daemon=True)
+        t.start()
+==== SECTION 5: ASYNCIO VOWEL SERVER (QUESTION 3) ====
+Spec (given):
+(3) repeat using asyncio
+We’ll write an asyncio server version of the vowel-doubling logic.
+We use the newline protocol (each message ends with "\n") so we can use readline().
+import asyncio
+from asyncio import StreamReader, StreamWriter
+async def handle_client_async(reader: StreamReader, writer: StreamWriter) -> None:
+"""
+Async handler: read one line, double vowels, send line back, close.
+"""
+data = await reader.readline()
+if not data:
+writer.close()
+await writer.wait_closed()
+return
+text = data.decode("utf-8").rstrip("\n")
+out = double_vowels(text)
+reply = out + "\n"
+
+writer.write(reply.encode("utf-8"))
+await writer.drain()
+writer.close()
+await writer.wait_closed()
+async def main_async_server() -> None:
+server = await asyncio.start_server(handle_client_async, "127.0.0.1", 12345)
+print("Asyncio vowel server listening on 127.0.0.1:12345")
+async with server:
+await server.serve_forever()
+To run:
+if name == "main":
+asyncio.run(main_async_server())
+Exam theory:
+“async def defines a coroutine; await suspends it until the awaited operation completes.”
+“asyncio.start_server(...) creates an asynchronous TCP server that calls our handler for each new connection.”
+“We must send a newline if the server uses readline(), otherwise it will block forever.”
+==== SECTION 6: DETAILED QUEUE THEORY (THREADING + ASYNCIO) ====
+6.1 What is a queue?
+Concept:
+A queue is a First-In-First-Out (FIFO) data structure.
+In concurrency, we use queues to safely pass data between producer and consumer threads or tasks without sharing variables directly.
+Key exam sentence:
+“A queue avoids race conditions by encapsulating shared state; threads do not touch shared variables directly but only call put() and get().”
+6.2 queue.Queue in threading
+Python’s standard library:
+from queue import Queue
+Important methods:
+q = Queue()
+Creates a new queue.
+q.put(item)
+Inserts an item into the queue.
+If the queue has a size limit and is full, this may block until space is available.
+x = q.get()
+Removes and returns an item from the queue.
+If the queue is empty, this blocks until an item is available.
+q.empty()
+Returns True if queue has no items (not 100% reliable in concurrent situations, but OK for simple logic).
+q.task_done() and q.join()
+Used together to block until all items have been processed.
+Producer–consumer pattern (short example):
+from queue import Queue
+from threading import Thread
+import time
+def producer(q: Queue) -> None:
+for i in range(5):
+print("Producer putting", i)
+q.put(i)
+time.sleep(0.1)
+q.put(None) # sentinel to signal consumer to stop
+def consumer(q: Queue) -> None:
+while True:
+item = q.get()
+if item is None:
+print("Consumer stopping")
+break
+print("Consumer got", item)
+q.task_done()
+def demo_queue_threads() -> None:
+q = Queue()
+t_prod = Thread(target=producer, args=(q,))
+t_cons = Thread(target=consumer, args=(q,))
+t_prod.start()
+t_cons.start()
+t_prod.join()
+t_cons.join()
+Exam phrases:
+“queue.Queue is thread-safe: multiple threads can call put() and get() without additional locks.”
+“The producer–consumer pattern uses a queue so that producers can generate work independently of consumers processing it.”
+6.3 Why queues prevent race conditions
+Race condition example:
+Suppose multiple threads increment a global variable num += 1 without a lock.
+Their operations overlap and increments are lost.
+Queue solution:
+Instead of threads incrementing num directly, each thread computes its own partial result and does output_q.put(partial_result).
+A single thread (or the main thread) then aggregates results in a safe, single-threaded way.
+Key exam sentence:
+“By moving all shared updates into a single consumer that reads from a queue, we eliminate data races.”
+6.4 asyncio.Queue for async tasks
+In asyncio, we have asyncio.Queue:
+from asyncio import Queue
+Important differences vs queue.Queue:
+await q.put(item)
+Asynchronously put an item, yielding control.
+item = await q.get()
+Asynchronously get an item.
+Example pattern:
+import asyncio
+from asyncio import Queue
+async def async_producer(q: Queue) -> None:
+for i in range(5):
+print("Async producer putting", i)
+await q.put(i)
+await asyncio.sleep(0.1)
+await q.put(None) # sentinel
+async def async_consumer(q: Queue) -> None:
+while True:
+item = await q.get()
+if item is None:
+print("Async consumer stopping")
+break
+print("Async consumer got", item)
+async def demo_asyncio_queue() -> None:
+q: Queue[int] = Queue()
+prod_task = asyncio.create_task(async_producer(q))
+cons_task = asyncio.create_task(async_consumer(q))
+await prod_task
+await cons_task
+Exam phrases:
+“asyncio.Queue is the asynchronous equivalent of queue.Queue, using await put() and await get() instead of blocking calls.”
+“Queues integrate naturally with the event loop, allowing producers and consumers to cooperate without blocking the entire program.”
+6.5 Summary bullet points for queues (for quick revision)
+queue.Queue (threading):
+Methods: put(), get(), empty(), full(), task_done(), join()
+Thread-safe, blocking operations.
+asyncio.Queue (asyncio):
+Methods: await put(), await get()
+Designed for coroutines and the event loop.
+Use cases:
+Producer–consumer problems.
+Logging or task dispatch across threads.
+Passing results between worker threads or async tasks.
+Implementing “send previous result to next client” pattern in servers.
+Main reason to use queues:
+“Queues isolate shared state so that threads/tasks only interact via a safe, structured interface, greatly reducing bugs and race conditions.”
