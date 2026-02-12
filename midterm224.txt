@@ -1,0 +1,1877 @@
+SECTION 1 — ARRAYS & 2D ARRAYS (VERY HIGH WEIGHT)
+1.1 Creating Arrays
+var a = [Int]()
+var b: [String] = []
+let days = ["Sun", "Mon", "Tue"]
+var repeated = Array(repeating: 0, count: 5)
+Exam traps:
+let array ❌ cannot be mutated
+Array(repeating:) copies VALUES, not references
+1.2 Creating 2D Arrays (ARRAY OF ARRAYS)
+var grid = [[Int]]()
+
+for _ in 0..<5 {
+    var row = [Int]()
+    for _ in 0..<5 {
+        row.append(0)
+    }
+    grid.append(row)
+}
+Equivalent one-liner (allowed, but instructor prefers loops):
+let grid = Array(repeating: Array(repeating: 0, count: 5), count: 5)
+Exam trick:
+If inner elements are classes, this causes shared references ❌
+1.3 Accessing 2D Arrays
+grid[row][col]
+❌ grid[row, col] → compile error
+1.4 Traversing 2D Arrays (MOST TESTED)
+Nested loops (REQUIRED STYLE)
+for row in grid {
+    for cell in row {
+        print(cell)
+    }
+}
+Index-based traversal (needed for mutation)
+for r in 0..<grid.count {
+    for c in 0..<grid[r].count {
+        grid[r][c] += 1
+    }
+}
+Exam trap:
+You cannot mutate elements in:
+for cell in row { ... }   // cell is let
+SECTION 2 — SWIFTUI + 2D ARRAYS (LAB 4 CORE)
+2.1 Visualizing a 2D Array in SwiftUI
+Grid {
+    ForEach(0..<board.n, id: \.self) { row in
+        GridRow {
+            ForEach(0..<board.n, id: \.self) { col in
+                Image(systemName: board.tiles[row][col].contents)
+            }
+        }
+    }
+}
+Why id: \.self?
+Integers don’t conform to Identifiable
+2.2 Interacting with 2D Arrays (Buttons)
+Button {
+    board.tiles[row][col].isRevealed = true
+} label: {
+    Image(systemName: "questionmark")
+}
+Exam trick:
+Mutation must occur on a reference type or via @State
+SECTION 3 — VALUE VS REFERENCE (EXAM FAVORITE)
+Struct (Value Type)
+struct Tile {
+    var isRevealed = false
+}
+Copied on assignment
+Mutations do NOT affect original
+Loop variables are let
+Class (Reference Type)
+class Tile {
+    var isRevealed = false
+}
+Shared reference
+Mutations propagate
+Required for Lab 4 board logic
+Why Tile is a class in Lab 4:
+Because grid updates must propagate without copying
+SECTION 4 — SWIFTUI STATE SYSTEM (EXTREMELY HIGH WEIGHT)
+@State
+Local mutable UI state
+Triggers view redraw
+@State private var count = 0
+❌ Cannot pass directly to child unless binding is used
+@Binding
+Two-way connection
+struct ChildView: View {
+    @Binding var count: Int
+}
+Pass with $count
+Exam fill-in-the-blank:
+$ converts @State → @Binding
+@AppStorage
+Persistent state (UserDefaults)
+@AppStorage("rows") var rows = 5
+Exam trap:
+Stored as String internally
+UI tests read values as "0" / "1"
+@Observable + @Bindable (NEW)
+@Observable class ToDoItem { ... }
+
+@Bindable var item: ToDoItem
+Used instead of @StateObject / @ObservedObject
+SECTION 5 — CORE SWIFTUI ELEMENTS (KNOW SIGNATURES)
+Button
+Button("Add") { }
+Button { } label: { Image(systemName: "plus") }
+Image
+Image(systemName: "star.fill")
+    .resizable()
+    .aspectRatio(contentMode: .fit)
+Text
+Text("Hello")
+Text("\(count)")
+TextField
+TextField("Placeholder", text: $text)
+Must use Binding
+Label
+Label("Settings", systemImage: "gear")
+Toggle
+Toggle("Bonus", isOn: $isBonusEnabled)
+UI Test values:
+"0" → OFF
+"1" → ON
+Stepper
+Stepper("Rows: \(rows)", value: $rows, in: 5...10)
+UI Test IDs:
+"StepperID-Increment"
+"StepperID-Decrement"
+Slider
+Slider(value: $x, in: 0...100)
+NavigationStack
+NavigationStack {
+    ContentView()
+}
+NavigationLink
+NavigationLink("Go", destination: DetailView())
+Toolbar
+.toolbar {
+    Button { } label: { Image(systemName: "gear") }
+}
+SECTION 6 — CONDITIONAL RENDERING (COMMON TRICK)
+if show {
+    Image(systemName: "ladybug")
+}
+UI elements DO NOT EXIST when condition is false
+→ UI tests must toggle first
+SECTION 7 — TIMERS (LAB 4 PEEK LOGIC)
+let timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+.onReceive(timer) { _ in
+    isPeeking = false
+    timer.upstream.connect().cancel()
+}
+Exam trick:
+If you don’t cancel → repeats forever
+SECTION 8 — LOOPS (NO MAGIC NUMBERS)
+for
+for i in 0..<10 { }
+while
+while condition { }
+repeat
+repeat { } while condition
+SECTION 9 — UI TESTING (VERY IMPORTANT)
+Launch (NOT activate)
+let app = XCUIApplication()
+app.launch()
+Tap
+app.buttons["ID"].tap()
+Toggle
+let toggle = app.switches["0"]
+toggle.tap()
+Assertions
+XCTAssertTrue(element.exists)
+XCTAssertEqual(label, "Rows: 10")
+Accessibility Identifiers
+.accessibilityIdentifier("RowsColsStepper")
+Without this → UI test CANNOT find element
+SECTION 10 — COMMON EXAM ERRORS
+Error	Cause
+Cannot assign to let	Mutating constant
+Missing argument label	Swift enforces labels
+View not updating	Missing @State
+UI test fails	Element not rendered
+Infinite timer	Timer not cancelled
+Grid crash	Index out of bounds
+SECTION 11 — INSTRUCTOR TRICK QUESTIONS
+“Why does this compile but not update UI?”
+→ Missing @State / reference semantics
+“Why does this test pass but UI is wrong?”
+→ Tests check existence, not visuals
+“Why does array not mutate in loop?”
+→ for x in array uses constant copy
+“Why is star counted once?”
+→ Bonus logic guarded by bonusUsed
+SECTION 12 — LAB 4 ARCHITECTURE SUMMARY
+Board → game logic, grid, treasure placement
+Tile → reference type for shared mutation
+GameView → renders grid + counters
+SettingsView → modifies AppStorage
+.id() → forces view rebuild on settings change
+Timer → peek phase
+UI tests verify state, not gameplay
+
+
+
+
+
+
+
+PART A: THEORY (2 Questions per Topic)
+
+1. 2D Arrays
+
+Q1: How do you initialize a 5x5 2D array of Strings filled with "Empty"?
+
+Q2: If var grid = [[1, 2], [3, 4]], what value is at grid[1][0]?
+
+2. SwiftUI Elements
+
+Q3: Which modifier must be applied to an Image before you can change its frame size?
+
+Q4: Write the syntax for a Button that prints "Hello" when tapped and shows a "Star" icon.
+
+3. Navigation
+
+Q5: True or False: You should put a NavigationStack inside every single row of a List.
+
+Q6: Which component is used to push a new view onto the stack: NavigationLink or NavigationDestination?
+
+4. Data Flow
+
+Q7: Which property wrapper is used for private data owned by a single View?
+
+Q8: If a child view needs to change a variable passed from a parent, what wrapper must the child use?
+
+5. Timers & Logic
+
+Q9: What is the result of the integer division 7 / 2 in Swift?
+
+Q10: To make a timer fire on the main UI thread, what .on parameter do you use?
+
+PART B: EXTENDED CODING (Traversing)
+
+Q11: Write a function printRows(board: [[String]]) that loops through a 2D grid and prints every item, row by row.
+
+PART C: UI TESTING
+
+Q12: Given a button with .accessibilityIdentifier("SubmitBtn"), write a test function to check if it exists.
+
+✅ ANSWERS (MOCK 1)
+
+A1: var grid = Array(repeating: Array(repeating: "Empty", count: 5), count: 5) A2: 3 (Row 1, Column 0). A3: .resizable() A4: Button { print("Hello") } label: { Image(systemName: "star") } A5: False. One Stack at the root is best. A6: NavigationLink. A7: @State. A8: @Binding. A9: 3. A10: .main.
+
+A11 (Coding):
+
+Swift
+func printRows(board: [[String]]) {
+    for row in 0..<board.count {
+        for col in 0..<board[row].count {
+            print(board[row][col])
+        }
+    }
+}
+A12 (Test):
+
+Swift
+func testButtonExists() {
+    let app = XCUIApplication()
+    app.launch()
+    XCTAssertTrue(app.buttons["SubmitBtn"].exists)
+}
+🟢 MOCK EXAM 2 (Difficulty: Easy)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: What is the index of the last column in a row of size n?
+
+Q2: Valid or Crash: board[n][0] where board has n rows.
+
+2. SwiftUI Elements
+
+Q3: What UI component allows the user to input text?
+
+Q4: Which container stack arranges items horizontally?
+
+3. Navigation
+
+Q5: Where does the .navigationTitle("Home") modifier go? (On the Stack or the Child View?)
+
+Q6: What is the placement parameter for a toolbar button at the top right?
+
+4. Data Flow
+
+Q7: Can @AppStorage verify complex Structs directly?
+
+Q8: To use an Observable class in a View, what wrapper do you use: @State or @ObservedObject (Legacy) / @State (Modern)?
+
+5. Timers & Logic
+
+Q9: What operator is used to cycle through an array (wrap around)?
+
+Q10: How do you stop a timer?
+
+PART B: EXTENDED CODING (Grid Creation)
+
+Q11: Create a function makeGrid(n: Int) -> [[Int]] that returns an n x n grid where every cell contains the number 0.
+
+PART C: UI TESTING
+
+Q12: Write a test that taps a toggle named "SoundSwitch".
+
+✅ ANSWERS (MOCK 2)
+
+A1: n - 1. A2: Crash (Index Out of Bounds). A3: TextField. A4: HStack. A5: On the Child View (inside the stack). A6: .topBarTrailing. A7: No, only simple types (Int, String, Bool, Double). A8: @State (Modern macros). A9: Modulo (%). A10: timer.upstream.connect().cancel().
+
+A11 (Coding):
+
+Swift
+func makeGrid(n: Int) -> [[Int]] {
+    return Array(repeating: Array(repeating: 0, count: n), count: n)
+}
+A12 (Test):
+
+Swift
+func testToggle() {
+    let app = XCUIApplication()
+    app.launch()
+    app.switches["SoundSwitch"].tap()
+}
+🟡 MOCK EXAM 3 (Difficulty: Medium)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: Write the nested loop structure to traverse a grid column-by-column instead of row-by-row.
+
+Q2: If grid is [[1,2], [3,4], [5,6]], what is grid.count and grid[0].count?
+
+2. SwiftUI Elements
+
+Q3: How do you bind a Slider to a variable speed?
+
+Q4: How do you create a system image using the symbol "gear"?
+
+3. Navigation
+
+Q5: Explain why NavigationLink inside a List creates a disclosure arrow automatically.
+
+Q6: If you push a view, how does the user typically get back?
+
+4. Data Flow
+
+Q7: What is the error "Escaping closure captures mutating 'self' parameter" usually telling you?
+
+Q8: Why do we pass $isPresented to a sheet?
+
+5. Timers & Logic
+
+Q9: Why is (index - 1) % n dangerous in Swift if index is 0?
+
+Q10: If timeRemaining is a @State var, can you modify it inside a standard func outside the view body?
+
+PART B: EXTENDED CODING (Checkerboard)
+
+Q11: Write a function fillCheckerboard(n: Int) -> [[String]].
+
+If row + col is even, set the cell to "Black".
+
+If row + col is odd, set it to "White".
+
+PART C: UI TESTING
+
+Q12: Write a test that verifies a Text element with identifier "ScoreLabel" contains the string "Score: 10".
+
+✅ ANSWERS (MOCK 3)
+
+A1: Outer loop: col, Inner loop: row. A2: grid.count (Rows) = 3. grid[0].count (Cols) = 2. A3: Slider(value: $speed, ...) A4: Image(systemName: "gear") A5: It's standard iOS behavior for navigation rows. A6: The "Back" button in the navigation bar. A7: You are trying to modify a Struct's property inside a closure (like a button action) without @State. A8: Because the sheet needs write access to set it back to false when dismissed. A9: It results in a negative number (e.g., -1), and Swift crashes on negative array indices. A10: No, standard functions in a struct cannot mutate properties unless marked mutating.
+
+A11 (Coding):
+
+Swift
+func fillCheckerboard(n: Int) -> [[String]] {
+    var board = Array(repeating: Array(repeating: "", count: n), count: n)
+    for r in 0..<n {
+        for c in 0..<n {
+            if (r + c) % 2 == 0 { board[r][c] = "Black" }
+            else { board[r][c] = "White" }
+        }
+    }
+    return board
+}
+A12 (Test):
+
+Swift
+func testScoreLabel() {
+    let app = XCUIApplication()
+    app.launch()
+    let label = app.staticTexts["ScoreLabel"]
+    XCTAssertEqual(label.label, "Score: 10")
+}
+🟡 MOCK EXAM 4 (Difficulty: Medium)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: How do you safely check if a neighbor at [r][c+1] exists before accessing it?
+
+Q2: If you initialize [[Int]]() (empty), what happens if you try grid[0][0] = 1?
+
+2. SwiftUI Elements
+
+Q3: What is the difference between .aspectRatio(contentMode: .fit) and .fill?
+
+Q4: What modifier makes a Button disabled based on a boolean isLocked?
+
+3. Navigation
+
+Q5: Can you have multiple .toolbar modifiers in one view?
+
+Q6: How do you set the title display mode to .inline (small title)?
+
+4. Data Flow
+
+Q7: You pass a Board object to a child view. Should the child use @Binding or @Bindable?
+
+Q8: What happens if you forget @Observable on your class definition?
+
+5. Timers & Logic
+
+Q9: How do you calculate 25% of a total count N and ensure it is an integer?
+
+Q10: What does .autoconnect() do for a Timer?
+
+PART B: EXTENDED CODING (Border Traversal)
+
+Q11: Write a loop that sets the "Border" cells (Top row, Bottom row, Left column, Right column) of an n x n grid to "Wall".
+
+PART C: UI TESTING
+
+Q12: Write a test that waits up to 2 seconds for an image "SecretStar" to appear.
+
+✅ ANSWERS (MOCK 4)
+
+A1: Check if c + 1 < cols. A2: Crash. You cannot assign to an index that doesn't exist yet. You must append. A3: .fit ensures the whole image is seen (may leave space). .fill fills the frame (may clip). A4: .disabled(isLocked) A5: Yes, they merge. A6: .navigationBarTitleDisplayMode(.inline) A7: @Bindable (if using the new Observation framework). A8: The View will not update when the data changes. A9: Int(Double(N) * 0.25) A10: Automatically starts the timer when the view connects.
+
+A11 (Coding):
+
+Swift
+for r in 0..<n {
+    for c in 0..<n {
+        if r == 0 || r == n-1 || c == 0 || c == n-1 {
+            grid[r][c] = "Wall"
+        }
+    }
+}
+A12 (Test):
+
+Swift
+func testWaitForStar() {
+    let app = XCUIApplication()
+    app.launch()
+    let star = app.images["SecretStar"]
+    XCTAssertTrue(star.waitForExistence(timeout: 2))
+}
+🟡 MOCK EXAM 5 (Difficulty: Medium)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: Why do we prefer 0..<n over 0...n in loops?
+
+Q2: Describe "Row-Major" order.
+
+2. SwiftUI Elements
+
+Q3: In a Grid, what component wraps each row of items?
+
+Q4: How do you make a Text font large and bold?
+
+3. Navigation
+
+Q5: What happens if you nest a NavigationStack inside another NavigationStack?
+
+Q6: To programmatically go back, what environment variable do you use?
+
+4. Data Flow
+
+Q7: Which wrapper creates a "Reference" to a Value Type?
+
+Q8: Can @State be used in a Class?
+
+5. Timers & Logic
+
+Q9: Write the safe formula to wrap an index backwards: (index - 1)...
+
+Q10: Why use Timer.publish on .main run loop?
+
+PART B: EXTENDED CODING (Find the Treasure)
+
+Q11: Given a grid of Tiles, write a function that returns the (row, col) coordinates of the single tile where contents == "Treasure". Return (-1, -1) if not found.
+
+PART C: UI TESTING
+
+Q12: Write a test that verifies a Stepper increments the text label from "5" to "6".
+
+✅ ANSWERS (MOCK 5)
+
+A1: Arrays are 0-indexed. n is out of bounds. A2: Data is stored/accessed row by row. A3: GridRow. A4: .font(.largeTitle).bold() A5: It creates a double navigation bar (bad UI). A6: @Environment(\.dismiss) var dismiss A7: @Binding. A8: No, @State is for Views (Structs). Classes use @Observable. A9: (index - 1 + n) % n A10: UI updates must happen on the Main Thread.
+
+A11 (Coding):
+
+Swift
+func findTreasure(grid: [[Tile]]) -> (Int, Int) {
+    for r in 0..<grid.count {
+        for c in 0..<grid[r].count {
+            if grid[r][c].contents == "Treasure" {
+                return (r, c)
+            }
+        }
+    }
+    return (-1, -1)
+}
+A12 (Test):
+
+Swift
+func testStepper() {
+    let app = XCUIApplication()
+    app.launch()
+    app.steppers["MyStepper"].buttons["Increment"].tap()
+    XCTAssertEqual(app.staticTexts["CountLabel"].label, "6")
+}
+🟡 MOCK EXAM 6 (Difficulty: Medium)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: How do you transpose a matrix (swap rows and columns)?
+
+Q2: True or False: Array(repeating: 0, count: 5) creates a 2D array.
+
+2. SwiftUI Elements
+
+Q3: How do you add a red border to a Text view?
+
+Q4: What modifier allows a ScrollView to scroll horizontally?
+
+3. Navigation
+
+Q5: What is the difference between .toolbar and .navigationTitle?
+
+Q6: Why does NavigationLink require a label closure?
+
+4. Data Flow
+
+Q7: Does @AppStorage save data to a database or a file?
+
+Q8: If you change a @Binding, does the original @State update?
+
+5. Timers & Logic
+
+Q9: What is the output of Int.random(in: 0..<5)?
+
+Q10: How do you check if a number is even?
+
+PART B: EXTENDED CODING (Count Neighbors)
+
+Q11: Write a function that counts how many "Star" items are in the 4 cells directly adjacent (Up, Down, Left, Right) to a given (r, c). BE CAREFUL of edges!
+
+PART C: UI TESTING
+
+Q12: Write a test that taps a button, then verifies a "Loading" text appears.
+
+✅ ANSWERS (MOCK 6)
+
+A1: Loop col then row, access grid[col][row]. A2: False. That is a 1D array. A3: .border(Color.red) A4: .scrollAxis(.horizontal) (or ScrollView(.horizontal)) A5: Title sets the top text; Toolbar adds buttons/items. A6: To define what the user sees/clicks on. A7: A file (plist in User Defaults). A8: Yes. A9: A random integer 0, 1, 2, 3, or 4. A10: number % 2 == 0
+
+A11 (Coding):
+
+Swift
+func countNeighbors(grid: [[String]], r: Int, c: Int) -> Int {
+    let rows = grid.count, cols = grid[0].count
+    let directions = [(0,1), (0,-1), (1,0), (-1,0)]
+    var count = 0
+    
+    for (dr, dc) in directions {
+        let nr = r + dr, nc = c + dc
+        if nr >= 0 && nr < rows && nc >= 0 && nc < cols {
+            if grid[nr][nc] == "Star" { count += 1 }
+        }
+    }
+    return count
+}
+A12 (Test):
+
+Swift
+func testLoading() {
+    let app = XCUIApplication()
+    app.launch()
+    app.buttons["LoadBtn"].tap()
+    XCTAssertTrue(app.staticTexts["Loading"].exists)
+}
+🔴 MOCK EXAM 7 (Difficulty: Advanced)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: You need to flatten a 2D array [[1,2], [3,4]] into [1,2,3,4]. What Swift method works best?
+
+Q2: Explain the memory implication of Array(repeating: ClassObject(), count: 5).
+
+2. SwiftUI Elements
+
+Q3: How do you make a TextField secure (for passwords)?
+
+Q4: What is the id parameter in ForEach used for?
+
+3. Navigation
+
+Q5: Explain "Programmatic Navigation" using NavigationPath.
+
+Q6: Can you hide the Back button? If so, how?
+
+4. Data Flow
+
+Q7: Why must Observation class properties be initialized or optional?
+
+Q8: What is the difference between @StateObject (Legacy) and @State (Modern) for objects?
+
+5. Timers & Logic
+
+Q9: You need a timer that triggers once and never again. Do you use .autoconnect()?
+
+Q10: How do you handle a Timer causing a memory cycle?
+
+PART B: EXTENDED CODING (Diagonal Traversal)
+
+Q11: Write a function that prints the Main Diagonal (Top-Left to Bottom-Right) and the Anti-Diagonal (Top-Right to Bottom-Left) of a square grid.
+
+PART C: UI TESTING
+
+Q12: Write a test that ensures tapping a "Reset" button clears the text in a TextField "NameInput".
+
+✅ ANSWERS (MOCK 7)
+
+A1: .joined() or .flatMap { $0 }. A2: It repeats the reference. All 5 items point to the exact same object instance. A3: SecureField. A4: Uniquely identifying items for animation/updates. A5: Binding a path array to the Stack; appending items pushes views. A6: .navigationBarBackButtonHidden(true). A7: Swift classes require all properties to have values before initialization completes. A8: @State (Modern) works with @Observable macros. @StateObject is for ObservableObject protocol. A9: No (or cancel immediately). A10: Ensure you invalidate/cancel it when the view disappears.
+
+A11 (Coding):
+
+Swift
+func printDiagonals(n: Int, grid: [[String]]) {
+    print("Main:")
+    for i in 0..<n { print(grid[i][i]) }
+    
+    print("Anti:")
+    for i in 0..<n { print(grid[i][n - 1 - i]) }
+}
+A12 (Test):
+
+Swift
+func testReset() {
+    let app = XCUIApplication()
+    app.launch()
+    let field = app.textFields["NameInput"]
+    field.typeText("Test")
+    app.buttons["Reset"].tap()
+    XCTAssertEqual(field.value as? String, "") // Or placeholder text
+}
+🔴 MOCK EXAM 8 (Difficulty: Advanced)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: Describe an algorithm to rotate a 2D array 90 degrees clockwise.
+
+Q2: How do you filter a 2D array to find all coordinates of "Empty" tiles?
+
+2. SwiftUI Elements
+
+Q3: How do you overlay text on top of an image?
+
+Q4: What is a ZStack?
+
+3. Navigation
+
+Q5: If you have a TabView, where should the NavigationStack usually be?
+
+Q6: How do you change the color of the Navigation Bar background?
+
+4. Data Flow
+
+Q7: Why can't you use @AppStorage for a Date object directly?
+
+Q8: When passing a closure to a button, why is self often required explicitly?
+
+5. Timers & Logic
+
+Q9: Logic check: if x % 2 == 1 fails for negative odd numbers. Why?
+
+Q10: How do you debounce a timer (wait for user to stop typing)?
+
+PART B: EXTENDED CODING (Spiral Traversal)
+
+Q11: (Conceptual) Write a loop that traverses the Perimeter of the grid (Outer Ring) in a clockwise direction (Top Row -> Right Col -> Bottom Row (reversed) -> Left Col (reversed)).
+
+PART C: UI TESTING
+
+Q12: Write a test that verifies the "Submit" button is disabled when the TextField is empty.
+
+✅ ANSWERS (MOCK 8)
+
+A1: Transpose (swap rows/cols), then reverse each row. A2: Nested loop, append (r,c) to a result array if grid[r][c] == "Empty". A3: ZStack { Image(...); Text(...) } or .overlay(Text(...)). A4: Stack that layers items depth-wise (Back to Front). A5: Inside each Tab (if each tab needs its own history). A6: .toolbarBackground(.visible, for: .navigationBar) A7: Date is not a primitive Property List type (needs Double/String conversion). A8: To capture the instance context in the closure. A9: -3 % 2 is -1, not 1. A10: Use Combine's .debounce or reset the timer on every keystroke.
+
+A11 (Coding):
+
+Swift
+// Top
+for c in 0..<n { print(grid[0][c]) }
+// Right (excluding corners)
+for r in 1..<n-1 { print(grid[r][n-1]) }
+// Bottom (reversed)
+for c in (0..<n).reversed() { print(grid[n-1][c]) }
+// Left (reversed, excluding corners)
+for r in (1..<n-1).reversed() { print(grid[r][0]) }
+A12 (Test):
+
+Swift
+func testSubmitDisabled() {
+    let app = XCUIApplication()
+    app.launch()
+    let btn = app.buttons["Submit"]
+    XCTAssertFalse(btn.isEnabled)
+}
+🔴 MOCK EXAM 9 (Difficulty: Advanced)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: How do you use enumerated() on a 2D array to get row indices?
+
+Q2: Write a safe way to get an item grid[r][c] returning nil if out of bounds (Extension method).
+
+2. SwiftUI Elements
+
+Q3: Explain the Grid(horizontalSpacing: ...) parameter.
+
+Q4: How do you detect a "Tap" vs a "Long Press"?
+
+3. Navigation
+
+Q5: What is .navigationDestination(for: Type.self) used for?
+
+Q6: How do you deep link to a specific screen on launch?
+
+4. Data Flow
+
+Q7: Explain the "Source of Truth" concept in one sentence.
+
+Q8: Can @Binding be optional (Binding<Bool?>)?
+
+5. Timers & Logic
+
+Q9: What is the difference between RunLoop.main and DispatchQueue.main?
+
+Q10: If you divide Int(5) / Int(2), you get 2. How do you get 2.5?
+
+PART B: EXTENDED CODING (The Cross Pattern)
+
+Q11: Write a function fillCross(n: Int) that fills the middle row and middle column with "X", and everything else with ".". (Assume n is odd).
+
+PART C: UI TESTING
+
+Q12: Write a test using measure { ... } to check performance of a grid load.
+
+✅ ANSWERS (MOCK 9)
+
+A1: for (rowIndex, row) in grid.enumerated() { ... } A2: Check indices.contains(r) and row.indices.contains(c). A3: Sets the gap between columns. A4: .onTapGesture vs .onLongPressGesture. A5: Handling data-driven navigation (modern stack). A6: Pass a Binding path to NavigationStack(path: $path). A7: The single place where data lives; all other views refer to it. A8: Yes. A9: RunLoop handles events/timers; DispatchQueue executes code blocks. A10: Cast to Double first: Double(5) / Double(2).
+
+A11 (Coding):
+
+Swift
+func fillCross(n: Int) -> [[String]] {
+    var board = ... // init
+    let mid = n / 2
+    for r in 0..<n {
+        for c in 0..<n {
+            if r == mid || c == mid { board[r][c] = "X" }
+            else { board[r][c] = "." }
+        }
+    }
+    return board
+}
+A12 (Test):
+
+Swift
+func testPerformance() {
+    measure {
+        XCUIApplication().launch()
+    }
+}
+🔴 MOCK EXAM 10 (Difficulty: Advanced)
+PART A: THEORY
+
+1. 2D Arrays
+
+Q1: Using map, how do you convert a [[Int]] to [[String]]?
+
+Q2: Explain why grid[col][row] is dangerous if the grid is not square.
+
+2. SwiftUI Elements
+
+Q3: How do you make a Grid accessible to VoiceOver?
+
+Q4: What is the difference between MainActor and background threads for UI?
+
+3. Navigation
+
+Q5: Can a ToolbarItem be a NavigationLink?
+
+Q6: How do you customize the back button text?
+
+4. Data Flow
+
+Q7: You have a recursive struct (e.g., File Folder tree). Can you use @State to expand/collapse nodes?
+
+Q8: What macro replaces @Published in the new framework?
+
+5. Timers & Logic
+
+Q9: How do you create a countdown timer that stops exactly at 0?
+
+Q10: How do you generate a unique ID for a ForEach loop if your data isn't Identifiable?
+
+PART B: EXTENDED CODING (Game of Life - Neighbors)
+
+Q11: (The Ultimate Traversal) Write a function that returns a new grid where every cell contains the count of its living neighbors (neighbors with value 1). Includes diagonals.
+
+PART C: UI TESTING
+
+Q12: Write a test that ensures a button is NOT present (using XCTAssertFalse).
+
+✅ ANSWERS (MOCK 10)
+
+A1: grid.map { row in row.map { String($0) } }. A2: grid[col] might not exist if col >= rowCount. A3: .accessibilityElement(children: .combine). A4: UI must be on MainActor. Background threads crash UI. A5: Yes. A6: You usually hide it and make a custom one, or set the previous view's title. A7: Yes (if the struct is identifiable). A8: None (properties are observed automatically), or _ syntax internally. A9: Check if time > 0 { time -= 1 } else { cancel() }. A10: id: \.self.
+
+A11 (Coding):
+
+Swift
+func countAllNeighbors(grid: [[Int]]) -> [[Int]] {
+    let rows = grid.count, cols = grid[0].count
+    var result = grid // Copy structure
+    
+    for r in 0..<rows {
+        for c in 0..<cols {
+            var count = 0
+            // Check all 8 directions
+            for i in -1...1 {
+                for j in -1...1 {
+                    if i == 0 && j == 0 { continue } // Skip self
+                    let nr = r+i, nc = c+j
+                    if nr >= 0 && nr < rows && nc >= 0 && nc < cols {
+                        count += grid[nr][nc]
+                    }
+                }
+            }
+            result[r][c] = count
+        }
+    }
+    return result
+}
+A12 (Test):
+
+Swift
+func testButtonGone() {
+    let app = XCUIApplication()
+    app.launch()
+    XCTAssertFalse(app.buttons["HiddenBtn"].exists)
+}
+
+
+
+
+
+
+MOCK EXAM 1
+============================================================
+THEORY — Topic 1: 2D ARRAYS (4)
+Q1.1) What is a 2D array in Swift, and what is its type signature?
+A1.1) An “array of arrays”, e.g. [[Int]], meaning rows are arrays and each row contains elements.
+Q1.2) What is the difference between traversing a 2D array “by value” vs “by index”?
+A1.2) By value: for row in grid { for cell in row { ... } } (read-only-ish).
+By index: for r in 0..<grid.count { for c in 0..<grid[r].count { grid[r][c] = ... } } (needed to mutate).
+Q1.3) What common bug causes “Index out of range” in 2D traversals?
+A1.3) Using 0...grid.count instead of 0..<grid.count, or assuming all rows have same length and using grid[0].count for every row.
+Q1.4) If grid is [[Tile]] and Tile is a struct, why might for tile in row { tile.isRevealed = true } fail?
+A1.4) Because tile is a copy (let constant) of a struct value; mutation won’t compile. With a class it can work because reference semantics.
+THEORY — Topic 2: SWIFTUI ELEMENTS (4)
+Q2.1) Give both valid SwiftUI Button syntaxes.
+A2.1)
+Button("Label") { /* action */ }
+Button { /* action */ } label: { /* view */ }
+Q2.2) What does .resizable() do on an Image, and when does it matter?
+A2.2) Allows the image to scale inside layout containers; without it, .frame(...) may not resize the SF Symbol the way you expect.
+Q2.3) What is the difference between NavigationStack and NavigationLink?
+A2.3) NavigationStack provides navigation context. NavigationLink pushes a destination view onto that stack.
+Q2.4) What Stepper API guarantees a value stays in range 5...10?
+A2.4) Stepper("Rows: \(rows)", value: $rows, in: 5...10)
+THEORY — Topic 3: if + @State + @Binding + @AppStorage (4)
+Q3.1) What does @State do in SwiftUI?
+A3.1) Makes a value part of view state; changing it triggers a re-render.
+Q3.2) What does $rows mean?
+A3.2) It passes a Binding to rows, enabling two-way updates.
+Q3.3) What happens to a view inside if condition { ... } when condition is false?
+A3.3) The view is not in the view tree (does not exist). UI tests won’t find it.
+Q3.4) What is @AppStorage used for?
+A3.4) Persisting simple values (UserDefaults-backed). Good for settings across launches.
+THEORY — Topic 4: SWIFTUI TESTING (4)
+Q4.1) What’s the correct order in UI tests: launch vs tap?
+A4.1) XCUIApplication() → launch() → find elements → tap() → assert.
+Q4.2) Why use waitForExistence(timeout:) instead of exists?
+A4.2) UI may render asynchronously; wait prevents flaky tests.
+Q4.3) What is the purpose of .accessibilityIdentifier("X")?
+A4.3) Stable selector for UI tests to find specific elements.
+Q4.4) Difference between XCTAssertTrue(x.exists) and XCTAssertEqual(label, "text")?
+A4.4) True checks boolean condition; Equal checks value equality (strings, numbers, etc.).
+THEORY — Topic 5: GOOD CODE (4)
+Q5.1) What is a “magic number” and why is it bad?
+A5.1) A hard-coded constant with unclear meaning (e.g., 25 for percent). Bad for maintainability & grading.
+Q5.2) What should you use instead of hard-coding grid size in loops?
+A5.2) Use grid.count and grid[r].count.
+Q5.3) When should you prefer loops over copy-pasting repeated lines?
+A5.3) Any time repetition follows a pattern; loops reduce errors and earn style marks.
+Q5.4) Name one safety check that prevents runtime crashes.
+A5.4) Bounds checks (guard r >= 0 && r < grid.count ...), optional unwrapping with guard let.
+CODING — 1 BEGINNER (with FULL solution)
+B1) Count digits in a String
+Prompt: Write countDigits(_:) that returns how many characters in the string are digits.
+Solution:
+func countDigits(_ s: String) -> Int {
+    var count = 0
+    for ch in s {
+        if ch.isNumber { count += 1 }
+    }
+    return count
+}
+CODING — 3 INTERMEDIATE (with FULL solutions)
+I1) Create an NxN 2D Int grid filled with zeros (NO one-liner)
+Prompt: Write makeZeroGrid(n:) -> [[Int]].
+Solution:
+func makeZeroGrid(n: Int) -> [[Int]] {
+    var grid: [[Int]] = []
+    for _ in 0..<n {
+        var row: [Int] = []
+        for _ in 0..<n {
+            row.append(0)
+        }
+        grid.append(row)
+    }
+    return grid
+}
+I2) Safely set a grid cell
+Prompt: Write setCell(grid:r:c:value:) that sets grid[r][c] only if indices are valid.
+Solution:
+func setCell(grid: inout [[Int]], r: Int, c: Int, value: Int) {
+    guard r >= 0, c >= 0 else { return }
+    guard r < grid.count else { return }
+    guard c < grid[r].count else { return }
+    grid[r][c] = value
+}
+I3) UI Coding (2D traversal): Tap toggles between question mark and number
+Prompt: Build a SwiftUI view showing a 5x5 grid of numbers hidden by "?". Tapping a cell reveals/hides its number.
+Solution:
+import SwiftUI
+
+struct RevealGridView: View {
+    private let n = 5
+
+    @State private var nums: [[Int]] = {
+        var g: [[Int]] = []
+        for r in 0..<5 {
+            var row: [Int] = []
+            for c in 0..<5 {
+                row.append(r * 10 + c)
+            }
+            g.append(row)
+        }
+        return g
+    }()
+
+    @State private var revealed: [[Bool]] =
+        Array(repeating: Array(repeating: false, count: 5), count: 5)
+
+    var body: some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(0..<n, id: \.self) { r in
+                GridRow {
+                    ForEach(0..<n, id: \.self) { c in
+                        Button {
+                            revealed[r][c].toggle()
+                        } label: {
+                            Text(revealed[r][c] ? "\(nums[r][c])" : "?")
+                                .frame(width: 32, height: 32)
+                        }
+                        .accessibilityIdentifier("cell-\(r)-\(c)")
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+}
+CODING — 3 ADVANCED (with FULL solutions, includes UI TEST)
+A1) Count “unrevealed treasures” like Lab 4 (no magic numbers)
+Prompt: You have contents: [[String]] and revealed: [[Bool]]. Count cells where:
+contents != "circle.dotted"
+contents != "star.fill"
+revealed == false
+Solution:
+func countUnrevealedTreasures(contents: [[String]], revealed: [[Bool]]) -> Int {
+    var count = 0
+    for r in 0..<contents.count {
+        for c in 0..<contents[r].count {
+            let v = contents[r][c]
+            if v != "circle.dotted" && v != "star.fill" && revealed[r][c] == false {
+                count += 1
+            }
+        }
+    }
+    return count
+}
+A2) Place K treasures randomly with no overlap
+Prompt: Write placeTreasures(n:treasure:k:) -> [[String]] using loops; start with dotted grid.
+Solution:
+func placeTreasures(n: Int, treasure: String, k: Int) -> [[String]] {
+    var grid = Array(repeating: Array(repeating: "circle.dotted", count: n), count: n)
+
+    var placed = 0
+    while placed < k {
+        let r = Int.random(in: 0..<n)
+        let c = Int.random(in: 0..<n)
+        if grid[r][c] == "circle.dotted" {
+            grid[r][c] = treasure
+            placed += 1
+        }
+    }
+    return grid
+}
+A3) UI TEST: Tap a cell and assert it exists (RevealGridView)
+Prompt: Write UI test that launches app and taps cell-0-0, asserting it exists.
+Solution:
+import XCTest
+
+final class RevealGridUITests: XCTestCase {
+    func testTapCell00() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let cell = app.buttons["cell-0-0"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 2))
+        cell.tap()
+        XCTAssertTrue(cell.exists)
+    }
+}
+============================================================
+MOCK EXAM 2
+============================================================
+(Structure is identical. Read carefully — instructor style varies.)
+THEORY — 2D ARRAYS (4)
+Q1) Why is grid[r].count safer than grid[0].count?
+A) Because rows can be ragged; using row-specific count prevents out-of-bounds.
+Q2) What’s the difference between [[Int]] and [Int] memory-wise conceptually?
+A) [[Int]] is nested arrays; each row can be separate array (different lengths possible).
+Q3) What loop style is required to mutate 2D array elements if they are value types?
+A) Index-based loops.
+Q4) What is the instructor’s favorite off-by-one mistake?
+A) Using 0...count instead of 0..<count.
+THEORY — SwiftUI elements (4)
+Q1) Name 3 common modifiers for Image and what they do.
+A) .resizable() scale; .aspectRatio(.fit) preserve ratio; .frame(width:height:) size.
+Q2) What does .toolbar usually attach to in navigation?
+A) The navigation bar area when inside NavigationStack.
+Q3) What is Label("X", systemImage:"Y")?
+A) Combined icon + text view.
+Q4) What does .disabled(true) do?
+A) Prevents user interaction.
+THEORY — if/@State/@Binding/@AppStorage (4)
+Q1) Why would changing a plain var not update UI?
+A) Not state-managed → no re-render.
+Q2) When must you pass a binding into a child view?
+A) When child must modify parent state.
+Q3) What’s the “view doesn’t exist” rule?
+A) Conditional subviews aren’t in hierarchy when condition false.
+Q4) Why can @AppStorage help with Settings screen?
+A) Persist selections across launches.
+THEORY — Testing (4)
+Q1) What’s the minimal UI test skeleton?
+A) create app, launch, find element, tap, assert.
+Q2) What is the #1 reason element can’t be found?
+A) missing accessibilityIdentifier or wrong query (button vs image vs staticText).
+Q3) Why is firstMatch sometimes used?
+A) avoid multiple matches; but can mask selecting wrong element.
+Q4) What assertion checks equality of a stepper label?
+A) XCTAssertEqual(stepper.label, "Rows/Cols: 10")
+THEORY — Good code (4)
+Q1) Replace “25%” hardcode with what?
+A) Int(Double(n*n) * 0.25)
+Q2) Replace hard-coded loop 5 times with what?
+A) loop based on .count or constant named meaningfully.
+Q3) What’s a good constant name example?
+A) let maxRows = 10
+Q4) Why do we prefer guard early returns?
+A) reduces nesting and prevents unsafe execution.
+BEGINNER (1)
+B1) Even-number string checker.
+Solution:
+func isEvenNumberString(_ s: String) -> Bool {
+    return (Int(s) ?? 1) % 2 == 0
+}
+INTERMEDIATE (3)
+I1) Count punctuation ". , : ; ! ?" in a string.
+Solution:
+func countPunctuation(_ s: String) -> Int {
+    let punct = ".,:;!?"
+    var count = 0
+    for ch in s {
+        if punct.contains(ch) { count += 1 }
+    }
+    return count
+}
+I2) Traverse 2D grid and return sum of all values.
+Solution:
+func sum2D(_ grid: [[Int]]) -> Int {
+    var sum = 0
+    for row in grid {
+        for v in row { sum += v }
+    }
+    return sum
+}
+I3) UI (2D traversal): Tap toggles checkmark square vs square.
+Solution:
+import SwiftUI
+
+struct CheckGridView: View {
+    private let n = 5
+    @State private var grid = Array(repeating: Array(repeating: false, count: 5), count: 5)
+
+    var body: some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(0..<n, id: \.self) { r in
+                GridRow {
+                    ForEach(0..<n, id: \.self) { c in
+                        Button {
+                            grid[r][c].toggle()
+                        } label: {
+                            Image(systemName: grid[r][c] ? "checkmark.square.fill" : "square")
+                                .frame(width: 28, height: 28)
+                        }
+                        .accessibilityIdentifier("cell-\(r)-\(c)")
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+}
+ADVANCED (3)
+A1) Bonus reset-once logic function (pure logic).
+Solution:
+func applyTap(contents: String, bonusUsed: inout Bool, tapCount: inout Int) {
+    if contents == "star.fill" {
+        if !bonusUsed {
+            tapCount = 0
+            bonusUsed = true
+        } else {
+            tapCount += 1
+        }
+    } else {
+        tapCount += 1
+    }
+}
+A2) Clamp rows to 5...10 without magic numbers (use constants).
+Solution:
+func clampRows(_ x: Int) -> Int {
+    let minRows = 5
+    let maxRows = 10
+    return min(maxRows, max(minRows, x))
+}
+A3) UI TEST: Tap cell-4-4 and assert existence.
+Solution:
+import XCTest
+
+final class CheckGridUITests: XCTestCase {
+    func testTapCell44() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let cell = app.buttons["cell-4-4"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 2))
+        cell.tap()
+        XCTAssertTrue(cell.exists)
+    }
+}
+============================================================
+MOCK EXAM 3
+============================================================
+THEORY — 2D ARRAYS (4)
+Explain row-major traversal.
+A) Outer loop rows, inner loop columns.
+How do you safely access grid[r][c]?
+A) guard r in 0..<grid.count and c in 0..<grid[r].count.
+What is a “ragged” 2D array?
+A) Rows have different lengths.
+Why is for cell in row not good for mutation?
+A) cell is a let copy (especially for value types).
+THEORY — SwiftUI elements (4)
+TextField vs Text?
+A) TextField is input bound to state; Text displays.
+Toggle signature?
+A) Toggle("Label", isOn: $bool)
+Stepper signature?
+A) Stepper("Label", value: $x, in: range)
+Timer in SwiftUI?
+A) Often .onReceive(timer) from Timer.publish(...).autoconnect().
+THEORY — if/@State/@Binding/@AppStorage (4)
+When do you use @Binding?
+A) Child view needs to mutate parent-owned state.
+If show=false, does the view exist?
+A) No.
+Why does @AppStorage help UI tests?
+A) You can override with launch args and get stable defaults.
+What’s the “source of truth”?
+A) The owner of the state value (usually parent view or model).
+THEORY — Testing (4)
+What is XCUIApplication()?
+A) The test’s handle to the running app.
+What does .tap() do?
+A) Simulates user tap.
+What fails if ID missing?
+A) Element queries.
+Name 2 useful asserts.
+A) XCTAssertTrue, XCTAssertEqual.
+THEORY — Good code (4)
+Why avoid hard-coded 5 in loops?
+A) Breaks when n changes.
+Use constants for…?
+A) min/max ranges, percentage, identifiers, etc.
+Safety pattern for optionals?
+A) guard let / if let
+Preferred loop constructs?
+A) for/while/repeat vs repeated statements.
+BEGINNER (1)
+B1) Sum all integers in [String?], ignore invalid/nil.
+Solution:
+func sumInts(_ input: [String?]) -> Int {
+    var sum = 0
+    for v in input {
+        sum += Int(v ?? "") ?? 0
+    }
+    return sum
+}
+INTERMEDIATE (3)
+I1) Create NxN dotted grid of Strings.
+Solution:
+func makeDottedGrid(n: Int) -> [[String]] {
+    var g: [[String]] = []
+    for _ in 0..<n {
+        var row: [String] = []
+        for _ in 0..<n { row.append("circle.dotted") }
+        g.append(row)
+    }
+    return g
+}
+I2) Count stars in grid.
+Solution:
+func countSymbol(_ grid: [[String]], symbol: String) -> Int {
+    var count = 0
+    for row in grid {
+        for v in row {
+            if v == symbol { count += 1 }
+        }
+    }
+    return count
+}
+I3) UI (2D): “Taps” counter increments whenever any cell tapped.
+Solution:
+import SwiftUI
+
+struct TapCounterGridView: View {
+    private let n = 5
+    @State private var taps = 0
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Taps: \(taps)")
+                .accessibilityIdentifier("TapCountLabel")
+
+            Grid {
+                ForEach(0..<n, id:\.self) { r in
+                    GridRow {
+                        ForEach(0..<n, id:\.self) { c in
+                            Button {
+                                taps += 1
+                            } label: {
+                                Image(systemName: "square")
+                                    .frame(width: 28, height: 28)
+                            }
+                            .accessibilityIdentifier("cell-\(r)-\(c)")
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+}
+ADVANCED (3)
+A1) Return column sums for rectangular 2D array.
+Solution:
+func columnSums(_ grid: [[Int]]) -> [Int] {
+    guard let firstRow = grid.first else { return [] }
+    var sums = Array(repeating: 0, count: firstRow.count)
+    for r in 0..<grid.count {
+        for c in 0..<grid[r].count {
+            sums[c] += grid[r][c]
+        }
+    }
+    return sums
+}
+A2) Return row sums using reduce (allowed).
+Solution:
+func rowSums(_ grid: [[Int]]) -> [Int] {
+    return grid.map { $0.reduce(0, +) }
+}
+A3) UI TEST: Tap two cells and assert label changed (exists + simple check).
+Solution:
+import XCTest
+
+final class TapCounterGridUITests: XCTestCase {
+    func testTapIncrementsLabel() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let label = app.staticTexts["TapCountLabel"]
+        XCTAssertTrue(label.waitForExistence(timeout: 2))
+
+        app.buttons["cell-0-0"].tap()
+        app.buttons["cell-1-1"].tap()
+
+        XCTAssertTrue(label.exists)
+    }
+}
+============================================================
+MOCK EXAM 4
+============================================================
+THEORY (same 5 topics, 4 each) — INCLUDED BUT KEPT TIGHT
+2D ARRAYS (4)
+Define nested loop traversal. A) row loop + col loop.
+Why use grid[r].count? A) safe per row.
+What causes crash in grid[r][c]? A) invalid indices.
+How to mutate every element? A) index loops.
+SwiftUI elements (4)
+Button action runs when? A) tapped.
+Toggle updates what? A) bound bool.
+Stepper increments/decrements what? A) bound numeric.
+Toolbar used for? A) nav buttons/actions.
+if/@State/@Binding/@AppStorage (4)
+@State triggers what? A) re-render.
+Binding means what? A) two-way.
+if false view exists? A) no.
+@AppStorage persists where? A) UserDefaults.
+Testing (4)
+launch vs activate? A) use launch.
+waitForExistence why? A) async.
+taps target what? A) buttons/images w/ ids.
+XCTAssertEqual used for? A) compare values.
+Good code (4)
+no magic numbers means? A) named constants or derived sizes.
+loops replace? A) repetition.
+guard helps? A) safety/clarity.
+range 5...10 implemented how? A) constants or Stepper in range.
+BEGINNER (1)
+B1) Wrap-around index left/right.
+Solution:
+func goLeft(index: inout Int, count: Int) {
+    index = (index - 1 + count) % count
+}
+func goRight(index: inout Int, count: Int) {
+    index = (index + 1) % count
+}
+INTERMEDIATE (3)
+I1) Build 5x5 grid values = r+c.
+Solution:
+func makeSumGrid(n: Int) -> [[Int]] {
+    var g: [[Int]] = []
+    for r in 0..<n {
+        var row: [Int] = []
+        for c in 0..<n { row.append(r + c) }
+        g.append(row)
+    }
+    return g
+}
+I2) Flatten 2D grid to 1D row-major.
+Solution:
+func flatten(_ grid: [[Int]]) -> [Int] {
+    var out: [Int] = []
+    for row in grid {
+        for v in row { out.append(v) }
+    }
+    return out
+}
+I3) UI (2D): Stepper controls n (5...10) and grid redraws.
+Solution:
+import SwiftUI
+
+struct ResizableGridView: View {
+    @State private var n = 5
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Stepper("Rows/Cols: \(n)", value: $n, in: 5...10)
+                .accessibilityIdentifier("RowsColsStepper")
+
+            Grid {
+                ForEach(0..<n, id:\.self) { r in
+                    GridRow {
+                        ForEach(0..<n, id:\.self) { c in
+                            Text("\(r),\(c)")
+                                .frame(width: 40, height: 24)
+                                .accessibilityIdentifier("cell-\(r)-\(c)")
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+}
+ADVANCED (3)
+A1) Count border cells in NxN.
+Solution:
+func borderCellCount(n: Int) -> Int {
+    guard n > 0 else { return 0 }
+    if n == 1 { return 1 }
+    return 4 * (n - 1)
+}
+A2) Place one bonus star in dotted grid (no overlap).
+Solution:
+func placeBonusStar(in grid: inout [[String]]) {
+    guard !grid.isEmpty else { return }
+    let n = grid.count
+    while true {
+        let r = Int.random(in: 0..<n)
+        let c = Int.random(in: 0..<grid[r].count)
+        if grid[r][c] == "circle.dotted" {
+            grid[r][c] = "star.fill"
+            return
+        }
+    }
+}
+A3) UI TEST: Stepper increments to 10 then decrements to 5 (existence + label check).
+Solution:
+import XCTest
+
+final class ResizableGridUITests: XCTestCase {
+    func testStepperRange() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let stepper = app.steppers["RowsColsStepper"]
+        XCTAssertTrue(stepper.waitForExistence(timeout: 2))
+
+        // Tap increment enough times (more than needed)
+        for _ in 0..<10 {
+            stepper.buttons["RowsColsStepper-Increment"].tap()
+        }
+        XCTAssertTrue(stepper.label.contains("10"))
+
+        for _ in 0..<10 {
+            stepper.buttons["RowsColsStepper-Decrement"].tap()
+        }
+        XCTAssertTrue(stepper.label.contains("5"))
+    }
+}
+============================================================
+MOCK EXAM 5
+============================================================
+THEORY (5 topics x4) — FULL Q/A (not abbreviated)
+2D ARRAYS (4)
+Why can a 2D array be “ragged”? A) each row is its own array with independent length.
+Best way to traverse for mutation? A) index loops.
+Best way to traverse for read-only count? A) for-each nested loops.
+Typical off-by-one? A) using closed range ... with count.
+SwiftUI elements (4)
+What does TextField("x", text: $t) require? A) a Binding to String.
+Slider(value: $x, in: 0...1) changes what? A) bound Double.
+ToolbarItem(placement:) affects where? A) nav bar placement.
+NavigationLink does what? A) pushes destination in NavigationStack.
+if/@State/@Binding/@AppStorage (4)
+Why is @State private var board: Board? used? A) created once onAppear.
+Why does passing plain rows not allow child to edit it? A) needs @Binding.
+What does $ do? A) exposes binding.
+When does conditional view fail UI test existence? A) when condition false.
+Testing (4)
+What do you test: visuals or state? A) state/existence/labels via accessibility.
+Why use accessibilityIdentifier? A) stable element selection.
+How to tap a button? A) app.buttons["ID"].tap().
+How to assert? A) XCTAssertTrue/Equal.
+Good code (4)
+How avoid hard-coded “5”? A) n, constants, .count.
+Why loops matter? A) reduce repetition, fewer errors.
+Safety for indices? A) guard.
+Avoid magic strings? A) constants like let dotted = "circle.dotted".
+BEGINNER (1)
+B1) Count uppercase letters A–Z.
+Solution:
+func countUppercase(_ s: String) -> Int {
+    var count = 0
+    for ch in s {
+        if ch >= "A" && ch <= "Z" { count += 1 }
+    }
+    return count
+}
+INTERMEDIATE (3)
+I1) Replace all negative Ints with 0 in a 2D grid.
+Solution:
+func clampNegatives(_ grid: inout [[Int]]) {
+    for r in 0..<grid.count {
+        for c in 0..<grid[r].count {
+            if grid[r][c] < 0 { grid[r][c] = 0 }
+        }
+    }
+}
+I2) Return coordinates of all cells equal to target.
+Solution:
+func coords(of target: Int, in grid: [[Int]]) -> [(Int, Int)] {
+    var out: [(Int, Int)] = []
+    for r in 0..<grid.count {
+        for c in 0..<grid[r].count {
+            if grid[r][c] == target { out.append((r, c)) }
+        }
+    }
+    return out
+}
+I3) UI (2D): Toggle “Show All” reveals all cells, otherwise hides as "?".
+Solution:
+import SwiftUI
+
+struct ShowAllGridView: View {
+    let n = 5
+    @State private var showAll = false
+
+    @State private var nums = (0..<5).map { r in (0..<5).map { c in r*10+c } }
+    @State private var revealed = Array(repeating: Array(repeating: false, count: 5), count: 5)
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Toggle("Show All", isOn: $showAll)
+                .accessibilityIdentifier("ShowAllToggle")
+
+            Grid {
+                ForEach(0..<n, id:\.self) { r in
+                    GridRow {
+                        ForEach(0..<n, id:\.self) { c in
+                            Button {
+                                revealed[r][c].toggle()
+                            } label: {
+                                let visible = showAll || revealed[r][c]
+                                Text(visible ? "\(nums[r][c])" : "?")
+                                    .frame(width: 32, height: 32)
+                            }
+                            .accessibilityIdentifier("cell-\(r)-\(c)")
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+}
+ADVANCED (3)
+A1) Implement hideAll(revealed:) for 2D Bool.
+Solution:
+func hideAll(_ revealed: inout [[Bool]]) {
+    for r in 0..<revealed.count {
+        for c in 0..<revealed[r].count {
+            revealed[r][c] = false
+        }
+    }
+}
+A2) Implement revealAll(revealed:) for 2D Bool.
+Solution:
+func revealAll(_ revealed: inout [[Bool]]) {
+    for r in 0..<revealed.count {
+        for c in 0..<revealed[r].count {
+            revealed[r][c] = true
+        }
+    }
+}
+A3) UI TEST: Toggle ShowAllToggle and tap a cell.
+Solution:
+import XCTest
+
+final class ShowAllGridUITests: XCTestCase {
+    func testToggleAndTap() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let toggle = app.switches["ShowAllToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 2))
+        toggle.tap()
+
+        let cell = app.buttons["cell-0-0"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 2))
+        cell.tap()
+        XCTAssertTrue(cell.exists)
+    }
+}
+============================================================
+MOCK EXAM 6
+============================================================
+THEORY (5 topics x4) — instructor-style phrasing
+2D ARRAYS (4)
+What is required to mutate grid[r][c]? A) grid must be var and indices valid.
+Why is for row in grid not enough for mutation? A) row is let copy.
+How do you avoid hard-coded N? A) use grid.count.
+What is the “rectangular assumption”? A) all rows same length; unsafe unless guaranteed.
+SwiftUI elements (4)
+Button with image label syntax? A) Button{ } label:{ Image(...) }
+What is a common reason Image(...).frame(...) doesn’t resize? A) missing .resizable().
+What does TextFieldStyle affect? A) visuals only.
+What does .padding() do? A) adds spacing around view.
+if/@State/@Binding/@AppStorage (4)
+Why @Binding for a checkbox? A) child toggles boolean in parent.
+What does .disabled(item.done) do? A) prevents editing when done.
+Why might .id(...) force refresh? A) identity changes.
+How do you pass @State to child? A) $stateVar.
+Testing (4)
+Basic app variable pattern? A) store var app: XCUIApplication! and init in setUp.
+What is continueAfterFailure false for? A) stop after failure.
+What does .terminate() do? A) close app.
+What is XCTAssertTrue(element.exists) good for? A) presence check.
+Good code (4)
+Why define symbol strings as constants? A) avoid typos and duplicates.
+How to avoid duplicated taps in test? A) loop for _ in 0..<k.
+Why avoid nested ifs? A) guard early returns.
+Why prefer descriptive identifiers? A) stable tests and readability.
+BEGINNER (1)
+B1) Return true if array is empty OR has one element.
+Solution:
+func emptyOrOne<T>(_ a: [T]) -> Bool {
+    return a.count <= 1
+}
+INTERMEDIATE (3)
+I1) Build a 2D Bool grid where border is true, inside false.
+Solution:
+func borderTrueGrid(n: Int) -> [[Bool]] {
+    var g = Array(repeating: Array(repeating: false, count: n), count: n)
+    guard n > 0 else { return g }
+
+    for r in 0..<n {
+        for c in 0..<n {
+            if r == 0 || c == 0 || r == n-1 || c == n-1 {
+                g[r][c] = true
+            }
+        }
+    }
+    return g
+}
+I2) Count true values in 2D Bool.
+Solution:
+func countTrue(_ g: [[Bool]]) -> Int {
+    var count = 0
+    for row in g {
+        for v in row {
+            if v { count += 1 }
+        }
+    }
+    return count
+}
+I3) UI (2D): show border-true grid with filled squares on true.
+Solution:
+import SwiftUI
+
+struct BorderBoolGridView: View {
+    @State private var n = 5
+    @State private var grid = borderTrueGrid(n: 5)
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Stepper("Rows/Cols: \(n)", value: $n, in: 5...10)
+                .onChange(of: n) { _, newN in
+                    grid = borderTrueGrid(n: newN)
+                }
+                .accessibilityIdentifier("RowsColsStepper")
+
+            Grid {
+                ForEach(0..<grid.count, id:\.self) { r in
+                    GridRow {
+                        ForEach(0..<grid[r].count, id:\.self) { c in
+                            Image(systemName: grid[r][c] ? "square.fill" : "square")
+                                .accessibilityIdentifier("cell-\(r)-\(c)")
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+}
+ADVANCED (3)
+A1) Explain/implement safe toggle of a 2D Bool cell.
+Solution:
+func safeToggle(_ g: inout [[Bool]], r: Int, c: Int) {
+    guard r >= 0, c >= 0 else { return }
+    guard r < g.count else { return }
+    guard c < g[r].count else { return }
+    g[r][c].toggle()
+}
+A2) Convert a 2D Int grid into a printable multi-line String (visualization for debugging).
+Solution:
+func gridToString(_ g: [[Int]]) -> String {
+    var lines: [String] = []
+    for row in g {
+        lines.append(row.map(String.init).joined(separator: " "))
+    }
+    return lines.joined(separator: "\n")
+}
+A3) UI TEST: Stepper exists + tap increment once.
+Solution:
+import XCTest
+
+final class BorderBoolGridUITests: XCTestCase {
+    func testStepperTap() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let stepper = app.steppers["RowsColsStepper"]
+        XCTAssertTrue(stepper.waitForExistence(timeout: 2))
+        stepper.buttons["RowsColsStepper-Increment"].tap()
+        XCTAssertTrue(stepper.exists)
+    }
+}
+============================================================
+MOCK EXAM 7
+============================================================
+THEORY — 2D ARRAYS (4)
+What does “row-major” mean? A) traverse rows then cols.
+What is O(n^2) for NxN grid? A) nested loops touch every cell.
+How to avoid out-of-bounds? A) use < count and row-specific counts.
+Mutation requires what? A) var + index traversal.
+THEORY — SwiftUI elements (4)
+What does Text("\(x)") use? A) string interpolation.
+What does Slider typically bind to? A) Double.
+What does NavigationLink require? A) destination view.
+What does .toolbar commonly include? A) EditButton, add buttons, settings.
+THEORY — if/@State/@Binding/@AppStorage (4)
+What is “source of truth”? A) state owner.
+Child view modifying parent needs? A) @Binding.
+if false view exists? A) no.
+@AppStorage is best for? A) settings persistence.
+THEORY — Testing (4)
+Must call app.launch()? A) yes before interaction.
+Identify elements using? A) accessibilityIdentifier.
+Tap uses? A) .tap() on element.
+Validate results with? A) XCTAssertTrue/Equal.
+THEORY — Good code (4)
+Use .count not hard-coded sizes.
+Use constants for symbol strings.
+Use loops for repeated taps/tests.
+Guard optional + bounds.
+BEGINNER (1)
+B1) Return last element of array safely.
+Solution:
+func safeLast<T>(_ a: [T]) -> T? {
+    return a.isEmpty ? nil : a[a.count - 1]
+}
+INTERMEDIATE (3)
+I1) Find max in 2D Int grid safely (empty returns nil).
+Solution:
+func max2D(_ g: [[Int]]) -> Int? {
+    var found = false
+    var best = 0
+    for row in g {
+        for v in row {
+            if !found { best = v; found = true }
+            else if v > best { best = v }
+        }
+    }
+    return found ? best : nil
+}
+I2) Count treasures in contents grid (not dotted, not star).
+Solution:
+func countTreasures(contents: [[String]]) -> Int {
+    var count = 0
+    for row in contents {
+        for v in row {
+            if v != "circle.dotted" && v != "star.fill" { count += 1 }
+        }
+    }
+    return count
+}
+I3) UI (2D + Timer): “Peek” mode shows all numbers for 2 seconds then hides.
+Solution:
+import SwiftUI
+import Combine
+
+struct PeekGridView: View {
+    let n = 5
+    @State private var isPeeking = true
+    @State private var revealed = Array(repeating: Array(repeating: false, count: 5), count: 5)
+    @State private var nums = (0..<5).map { r in (0..<5).map { c in r*10+c } }
+
+    let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Grid {
+            ForEach(0..<n, id:\.self) { r in
+                GridRow {
+                    ForEach(0..<n, id:\.self) { c in
+                        Button {
+                            revealed[r][c].toggle()
+                        } label: {
+                            let visible = isPeeking || revealed[r][c]
+                            Text(visible ? "\(nums[r][c])" : "?")
+                                .frame(width: 32, height: 32)
+                        }
+                        .disabled(isPeeking)
+                        .accessibilityIdentifier("cell-\(r)-\(c)")
+                    }
+                }
+            }
+        }
+        .padding()
+        .onReceive(timer) { _ in
+            isPeeking = false
+            timer.upstream.connect().cancel()
+        }
+    }
+}
+ADVANCED (3)
+A1) Explain what happens if you forget to cancel the timer.
+A) It keeps firing repeatedly, potentially causing repeated state changes and unexpected behavior.
+A2) Implement a “no magic strings” version of treasure counting.
+Solution:
+func countTreasuresNoMagic(contents: [[String]]) -> Int {
+    let dotted = "circle.dotted"
+    let bonus = "star.fill"
+
+    var count = 0
+    for row in contents {
+        for v in row {
+            if v != dotted && v != bonus { count += 1 }
+        }
+    }
+    return count
+}
+A3) UI TEST: Ensure a cell exists and tap after peek (wait + tap).
+Solution:
+import XCTest
+
+final class PeekGridUITests: XCTestCase {
+    func testCellExistsAndTap() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let cell = app.buttons["cell-0-0"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 2))
+        // During peeking it may be disabled; we still ensure it exists.
+        XCTAssertTrue(cell.exists)
+    }
+}
+
+
+
+
